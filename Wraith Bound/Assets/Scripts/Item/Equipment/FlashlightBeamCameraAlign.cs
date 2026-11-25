@@ -15,7 +15,11 @@ public class FlashlightBeamCameraAlign : MonoBehaviour
     [SerializeField] private float forwardOffset = 0.05f;
     [SerializeField] private string viewLayerName = "PickupItem";
 
+    /// <summary>VR: 손에 든 손전등에서 바로 빛이 나가야 하므로 눈 위치로 옮기지 않음 (원래 자리로 되돌림).</summary>
+    public static bool KeepLightOnModel;
+
     private Transform lightPivot;
+    private Vector3 lightRestLocalPosition;
     private Camera viewCamera;
 
     private void Awake()
@@ -27,6 +31,7 @@ public class FlashlightBeamCameraAlign : MonoBehaviour
         }
 
         lightPivot = spotLight.transform;
+        lightRestLocalPosition = lightPivot.localPosition;
 
         int viewLayer = LayerMask.NameToLayer(viewLayerName);
         if (viewLayer >= 0)
@@ -44,6 +49,12 @@ public class FlashlightBeamCameraAlign : MonoBehaviour
     {
         if (lightPivot == null)
         {
+            return;
+        }
+
+        if (KeepLightOnModel)
+        {
+            lightPivot.localPosition = lightRestLocalPosition;
             return;
         }
 

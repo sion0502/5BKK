@@ -30,7 +30,7 @@ public static class InteractionAimResolver
             return InteractionPrompt.E("나오기");
         }
 
-        Ray ray = new Ray(camera.transform.position, camera.transform.forward);
+        Ray ray = PlayerInteractor.AimRayFrom(camera);
 
         InteractionPrompt hide = ResolveHidingSpot(ray, hiding);
         if (hide.IsValid)
@@ -49,7 +49,7 @@ public static class InteractionAimResolver
             aimMask = ~LayerMask.GetMask("Player", "Ignore Raycast", "UI", "PickupItem", "RaderIcon", "NightVision");
         }
 
-        if (!Physics.Raycast(ray, out RaycastHit hit, MaxDistance, aimMask, QueryTriggerInteraction.Ignore))
+        if (!Physics.Raycast(ray, out RaycastHit hit, PlayerInteractor.Reach(MaxDistance), aimMask, QueryTriggerInteraction.Ignore))
         {
             return InteractionPrompt.None;
         }
@@ -67,7 +67,7 @@ public static class InteractionAimResolver
             return InteractionPrompt.None;
         }
 
-        if (!Physics.Raycast(ray, out RaycastHit hit, hiding.interactionDistance, hiding.interactableLayer, QueryTriggerInteraction.Ignore))
+        if (!Physics.Raycast(ray, out RaycastHit hit, PlayerInteractor.Reach(hiding.interactionDistance), hiding.interactableLayer, QueryTriggerInteraction.Ignore))
         {
             return InteractionPrompt.None;
         }
@@ -85,7 +85,7 @@ public static class InteractionAimResolver
     // (가까운 순으로) 문 자신·자식·부모 콜라이더가 있으면 그 문. 캐비닛·옷장 문짝 콜라이더는 트리거라 트리거를 빼면 못 찾음.
     private static InteractionPrompt ResolveDoor(Ray ray, GameObject player)
     {
-        int count = Physics.RaycastNonAlloc(ray, DoorHits, MaxDistance, ~0, QueryTriggerInteraction.Collide);
+        int count = Physics.RaycastNonAlloc(ray, DoorHits, PlayerInteractor.Reach(MaxDistance), ~0, QueryTriggerInteraction.Collide);
         System.Array.Sort(DoorHits, 0, count, Comparer.Instance);
 
         for (int i = 0; i < count; i++)
@@ -140,7 +140,7 @@ public static class InteractionAimResolver
         LockedDoor locked = door.GetComponent<LockedDoor>();
         if (locked != null && locked.IsLocked)
         {
-            if (distance > 3f)
+            if (distance > PlayerInteractor.Reach(3f))
             {
                 return InteractionPrompt.None;
             }
@@ -181,7 +181,7 @@ public static class InteractionAimResolver
     private static InteractionPrompt ResolveLever(Collider col, float distance)
     {
         Lever lever = col.GetComponentInParent<Lever>();
-        if (lever == null || distance > LeverDistance)
+        if (lever == null || distance > PlayerInteractor.Reach(LeverDistance))
         {
             return InteractionPrompt.None;
         }

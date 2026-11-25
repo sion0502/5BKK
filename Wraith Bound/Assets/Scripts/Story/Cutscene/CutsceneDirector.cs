@@ -89,7 +89,7 @@ public class CutsceneDirector : MonoBehaviour
             return;
         }
 
-        if (Input.GetKeyDown(skipKey))
+        if (GameInput.PausePressed(skipKey))
         {
             StartCoroutine(SkipRoutine());
         }

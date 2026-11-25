@@ -91,6 +91,15 @@ public class PrologueDirector : MonoBehaviour
             playerRunSpeed = controller.runSpeed;
         }
 
+        // 달빛(Directional)은 벽 모듈 틈·그림자 거리(40m) 밖으로 건물 안까지 새 들어옴 — 정문이 닫힌 뒤로 바깥은 안 보이므로 끔 (2026-11-25)
+        foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
+        {
+            if (light.type == LightType.Directional)
+            {
+                light.enabled = false;
+            }
+        }
+
         nurse.Caught += OnNurseCaught;
         nurse.gameObject.SetActive(false);
         StartCoroutine(Run());

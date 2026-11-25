@@ -215,8 +215,23 @@ public class CamcorderController : MonoBehaviour
     /// <summary>뷰파인더·야간투시가 켜진 상태(배터리 소모 중).</summary>
     public bool IsViewfinderActive => isHeldView && active;
 
+    /// <summary>
+    /// VR: 눈앞으로 들어 올리지 않고 손에 든 채로 화면(LCD)을 켜고, 렌즈는 눈이 아니라 손(캠코더)이 향한 쪽을 찍음.
+    /// VRHeldItemMount가 켬. 데스크톱에선 false(기존 동작).
+    /// </summary>
+    public static bool HandheldMode;
+
+    /// <summary>
+    /// VR: 캠코더를 얼굴로 가져가 시야 전체가 뷰파인더가 된 상태 — 렌즈는 다시 눈(머리) 위치·방향을 따라감
+    /// (IR 조명·캠코더 전용 귀신 판정이 보는 방향과 맞게). VRCamcorderViewfinder가 켬.
+    /// </summary>
+    public static bool VRFullscreen;
+
     // 게임오버의 떨어진 캠코더 화면이 같은 뷰파인더 모양을 쓰도록 읽기 전용 공개
     public Sprite FrameSprite => frameSprite;
+
+    /// <summary>배터리 단계(0 = 빈 배터리, 1~4)에 맞는 뷰파인더 배터리 스프라이트 — VR 뷰파인더 OSD용.</summary>
+    public Sprite GetBatterySprite(int levelIndex) => ResolveBatterySprite(levelIndex);
     public Sprite RecordingDotSprite => recordingDotSprite;
     public Sprite LowestBatterySprite => batteryLevelSprites != null && batteryLevelSprites.Length > 0 && batteryLevelSprites[0] != null
         ? batteryLevelSprites[0] : batteryEmptySprite;
@@ -395,7 +410,7 @@ public class CamcorderController : MonoBehaviour
             return;
         }
 
-        float scroll = Input.mouseScrollDelta.y;
+        float scroll = GameInput.ScrollAmount;
         if (Mathf.Abs(scroll) > 0.01f)
         {
             float previousFov = targetFov;
@@ -427,12 +442,19 @@ public class CamcorderController : MonoBehaviour
         // Phase 1: 뷰파인더(Display) 펼치기
         yield return AnimateDisplay(displayClosedRotation, displayOpenRotation, unfoldDuration);
 
-        // Phase 2: 통째로 눈앞 이동 (본체+Display 함께)
-        yield return AnimateBringToEye(true);
+        if (HandheldMode)
+        {
+            ApplyHandheldScreenLayout();
+        }
+        else
+        {
+            // Phase 2: 통째로 눈앞 이동 (본체+Display 함께)
+            yield return AnimateBringToEye(true);
 
-        // Phase 3: 본체 숨김 + 사용 중 Display 레이아웃(스냅), 피드 ON
-        SetBodyMeshesVisible(false);
-        ApplyActiveDisplayLayout();
+            // Phase 3: 본체 숨김 + 사용 중 Display 레이아웃(스냅), 피드 ON
+            SetBodyMeshesVisible(false);
+            ApplyActiveDisplayLayout();
+        }
 
         targetFov = eyeCamera != null ? eyeCamera.fieldOfView : defaultFov;
         if (lensCamera != null)
@@ -455,7 +477,8 @@ public class CamcorderController : MonoBehaviour
         SetBodyMeshesVisible(true);
         RestoreDisplayRest();
 
-        yield return AnimateBringToEye(false);
+        if (!HandheldMode)
+            yield return AnimateBringToEye(false);
 
         yield return AnimateDisplay(displayPanel != null ? displayPanel.localRotation : displayOpenRotation,
                                     displayClosedRotation, unfoldDuration);
@@ -657,6 +680,8 @@ public class CamcorderController : MonoBehaviour
 
     private void SetViewfinderHudVisible(bool visible)
     {
+        // VR 손에 든 화면엔 눈앞 뷰파인더용 테두리(960×720)가 LCD보다 크게 떠서 숨김
+        if (HandheldMode) visible = false;
         if (viewfinderCanvas != null)
             viewfinderCanvas.gameObject.SetActive(visible);
         if (!visible)
@@ -781,6 +806,18 @@ public class CamcorderController : MonoBehaviour
             screenLocalScaleBase.x * SafeScaleRatio(displayRestLocalScale.x, displayScale.x),
             screenLocalScaleBase.y * SafeScaleRatio(displayRestLocalScale.y, displayScale.y),
             screenLocalScaleBase.z * SafeScaleRatio(displayRestLocalScale.z, displayScale.z));
+    }
+
+    /// <summary>
+    /// VR 손에 든 화면: LCD 쿼드를 펼친 화면 패널 안에 4:3으로 맞춤
+    /// (기본 크기 20×15cm는 눈앞 레이아웃용이라 패널(약 15×7.6cm) 밖으로 넘쳤음).
+    /// </summary>
+    [SerializeField] private Vector3 handheldScreenLocalScale = new Vector3(0.088f, 0.066f, 0.0125f);
+
+    private void ApplyHandheldScreenLayout()
+    {
+        if (screenTransform != null)
+            screenTransform.localScale = handheldScreenLocalScale;
     }
 
     private void RestoreDisplayRest()
@@ -1069,8 +1106,11 @@ public class CamcorderController : MonoBehaviour
     {
         if (lensCamera == null || eyeCamera == null) return;
 
-        lensCamera.transform.SetPositionAndRotation(eyeCamera.transform.position, eyeCamera.transform.rotation);
+        Transform lensPose = HandheldMode && !VRFullscreen && itemViewAnchor != null ? itemViewAnchor : eyeCamera.transform;
         lensCamera.CopyFrom(eyeCamera);
+        lensCamera.transform.SetPositionAndRotation(lensPose.position, lensPose.rotation);
+        // VR 눈 카메라를 복사하면 렌즈도 헤드셋으로 그리려 함 — 렌즈는 RT에만
+        lensCamera.stereoTargetEye = StereoTargetEyeMask.None;
         lensCamera.fieldOfView = GetLensVerticalFov(targetFov);
         lensCamera.targetTexture = renderTexture;
         lensCamera.cullingMask = BuildLensCullingMask();

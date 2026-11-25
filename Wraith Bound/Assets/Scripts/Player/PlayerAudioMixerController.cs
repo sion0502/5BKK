@@ -68,12 +68,12 @@ public class PlayerAudioMixerController : MonoBehaviour
     {
         // 각 움직임 상태에 따른 MovementState 업데이트
         // 웅크리기  
-        if (Input.GetKey(KeyCode.LeftControl) && playerController.isCrouching && !playerHidingController.isHiding) // 웅크리기 키
+        if (GameInput.CrouchHeld && playerController.isCrouching && !playerHidingController.isHiding) // 웅크리기 키
         {
             UpdateMovementState(MovementState.Crouch);
         }
         // 달리기
-        else if (Input.GetKey(KeyCode.LeftShift) && playerController.isRun && !playerController.isCrouching && !playerHidingController.isHiding) // 달리기 키
+        else if (GameInput.RunHeld && playerController.isRun && !playerController.isCrouching && !playerHidingController.isHiding) // 달리기 키
         {
             UpdateMovementState(MovementState.Run);
         }

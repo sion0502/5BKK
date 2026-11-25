@@ -454,7 +454,7 @@ public class TutorialManager : MonoBehaviour
             return false;
         }
 
-        if (Input.GetButton("Interact"))
+        if (GameInput.InteractHeld)
         {
             skipHoldTimer += Time.unscaledDeltaTime;
         }

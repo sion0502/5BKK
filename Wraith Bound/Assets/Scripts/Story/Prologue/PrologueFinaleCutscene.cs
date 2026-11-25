@@ -3,14 +3,16 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// 프롤로그 마지막 컷씬 (비상구 문에 E → 로딩 없이 바로, 플레이어 시점 그대로).
-///  ① 문을 급하게 덜컹 — 안 열림, 등 뒤에서 다가오는 소리
-///  ② 뒤돌아보면 복도 저편 형광등 밑에 간호사가 가만히 서 있음
-///  ③ 간호사 쪽 형광등부터 하나씩 '팍' 꺼짐 → 암흑
-///  ④ 불이 깜빡일 때마다 간호사가 더 가까이, 관절이 더 기괴하게 꺾인 채 서 있음 (첫 깜빡임은 그 자리 그대로)
-///  ⑤ 완전 암전(초록 비상구 표시등까지) → 그 표시등이 빨갛게 켜지며 간호사를 비춤 — 정적
-///  ⑥ 아주 빠르게 돌진 → 암전 → 허브 (게임오버 화면 없음)
-/// 기괴한 자세 = CreatureJointSnap(탈춤귀신 추격용)을 간호사에 잠깐 붙여, 어둠 속에서 새 각도로 꺾은 뒤 굳힘.
+/// 프롤로그 마지막 컷씬 (비상구 문에 E → 로딩 없이 바로, 플레이어 시점 그대로). 2026-11-25 사용자 요청으로 연출 교체.
+///  ① 문을 급하게 덜컹 — 안 열림 ("안 돼… 왜 안 열려…!")
+///  ② 복도 입구 쪽에서 다가오는 발소리 → 뒤돌아보면 간호사가 복도로 들어와 천천히 걸어옴
+///  ③ 약 2초 뒤 복도 불이 전부 꺼지며 완전 암전 (형광등·초록 비상구 등·달빛·주변광·반사광)
+///  ④ 손전등을 켜서 다가오는 간호사를 비춤 → 깜빡이며 약해지다 꺼짐(방전) + "안 돼, 안 돼… 제발 켜져…!"
+///  ⑤ 어둠 속 발소리는 계속 다가옴 → 손전등을 '탁탁' 쳐서 다시 켜고 비추면 아무도 없음
+///  ⑥ 손전등이 다시 꺼짐 → 잠시 뒤 바로 앞에서 신음 → 붉은 등에 간호사 → 돌진 → 암전 → 허브 (게임오버 화면 없음)
+/// 데스크톱: 카메라가 자동으로 돌아보고 손전등이 간호사를 따라감.
+/// VR(VRPlayerRig 켜짐): 시야를 절대 돌리지 않음 — 발소리로 돌아보게 하고, 손전등은 오른손에 켜져 플레이어가 직접 겨눔.
+///   마지막 붉은 등·돌진은 플레이어가 보는 방향 앞에 간호사를 세우고 붉은 등을 그쪽으로 돌림.
 /// </summary>
 public class PrologueFinaleCutscene : MonoBehaviour
 {
@@ -73,6 +75,47 @@ public class PrologueFinaleCutscene : MonoBehaviour
 
     [Header("Text")]
     [SerializeField] private string rattleLine = "안 돼… 왜 안 열려…! 열려…!";
+    [SerializeField] private string panicLine = "안 돼, 안 돼… 제발 켜져…!";
+
+    [Header("새 연출 (2026-11-25)")]
+    [Tooltip("간호사가 들어오는 복도 입구 쪽 자리 — 비면 가장 먼 형광등에서 2.5m 더 먼 곳")]
+    [SerializeField] private Transform nurseEntrance;
+    [SerializeField] private float approachSpeed = 1.1f;
+    [Tooltip("돌아본 뒤 불이 꺼지기까지")]
+    [SerializeField] private float walkBeforeBlackout = 2f;
+    [Tooltip("VR: 플레이어가 돌아보기를 기다리는 최대 시간")]
+    [SerializeField] private float vrLookTimeout = 6f;
+    [SerializeField] private float darkBeforeFlashlight = 1.2f;
+    [SerializeField] private float flashlightHoldSeconds = 2.6f;
+    [SerializeField] private float flashlightDyingSeconds = 2.2f;
+    [SerializeField] private float darkStepsSeconds = 2.6f;
+    [Tooltip("어둠 속 발소리가 멈추는 거리(플레이어까지)")]
+    [SerializeField] private float phantomStopDistance = 6f;
+    [SerializeField] private float emptyCorridorSeconds = 2.2f;
+    [SerializeField] private float silenceBeforeGroan = 1.5f;
+    [SerializeField] private float groanBeforeRed = 1.1f;
+    [SerializeField] private float stepInterval = 0.62f;
+    [Header("간호사 원래 소리 (2026-11-25 — 발소리 NurseGhostFootsteps, 목소리 NurseGhostVoice)")]
+    [Tooltip("손전등이 꺼진 뒤 어둠 속에서 (안 보이는 채로) 걸어오는 시간")]
+    [SerializeField] private float darkApproachSeconds = 4f;
+    [Tooltip("어둠 속에서 멈추는 거리 (플레이어까지, m)")]
+    [SerializeField] private float darkStopDistance = 2.5f;
+    [Tooltip("걸어오는 동안 목소리(신음) 간격 (초)")]
+    [SerializeField] private Vector2 voiceGap = new Vector2(2.2f, 4f);
+    [Tooltip("발소리·목소리가 들리기 시작하는 거리 (m) — 복도 입구부터 다가오는 게 들리게")]
+    [SerializeField] private float soundMaxDistance = 45f;
+
+    [Tooltip("암전 사이 간호사가 이 거리(m)까지 다가와 있음 — 손전등을 켜면 보이게")]
+    [SerializeField] private float flashRevealDistance = 11f;
+
+    [Header("새 연출 소리 (비워 두면 무음)")]
+    [SerializeField] private AudioClip[] stepClips = { };
+    [SerializeField] private AudioClip flashlightOnClip;
+    [SerializeField] private AudioClip flashlightOffClip;
+    [Tooltip("손전등을 손바닥으로 치는 소리")]
+    [SerializeField] private AudioClip hitClip;
+    [Tooltip("바로 앞에서 나는 신음")]
+    [SerializeField] private AudioClip groanClip;
 
     [Header("Scene")]
     [SerializeField] private string hubSceneName = "Hub";
@@ -146,10 +189,16 @@ public class PrologueFinaleCutscene : MonoBehaviour
 
         foreach (Light l in playerLights)
         {
-            if (l != null)
+            if (l != null && l != flashLight)
             {
                 l.enabled = false;
             }
+        }
+
+        if (flashLight != null)
+        {
+            flashLight.enabled = flashOn;
+            flashLight.intensity = flashBaseIntensity * flashLevel;
         }
     }
 
@@ -157,7 +206,9 @@ public class PrologueFinaleCutscene : MonoBehaviour
     {
         Log("마지막 컷씬 시작");
         player = GameObject.FindWithTag("Player");
-        cam = player.GetComponentInChildren<Camera>();
+        cam = Camera.main != null ? Camera.main : player.GetComponentInChildren<Camera>();
+        vrRig = player.GetComponent<VRPlayerRig>();
+        vr = vrRig != null && vrRig.IsActive;
         PlayerControlLock.Lock(player); // 씬을 떠나므로 복구 안 함
         // 문을 열려고 상호작용한 순간부터 발소리 끔 (W를 누른 채 E를 눌러도 걸음 소리가 이어지지 않게)
         PlayerAudioMixerController footsteps = player.GetComponent<PlayerAudioMixerController>();
@@ -173,10 +224,14 @@ public class PrologueFinaleCutscene : MonoBehaviour
             camcorder.SetActive(false); // 뷰파인더로 보던 중이면 내림
         }
 
-        // 손에 든 장비(캠코더·손전등)는 화면에서 치움 — 두 손으로 문을 잡아당기는 장면
-        foreach (Renderer r in cam.GetComponentsInChildren<Renderer>(true))
+        // 데스크톱: 손에 든 장비는 화면에서 치움 — 두 손으로 문을 잡아당기는 장면 (손전등을 켤 때 다시 보임)
+        if (!vr)
         {
-            r.enabled = false;
+            hiddenRenderers = cam.GetComponentsInChildren<Renderer>(true);
+            foreach (Renderer r in hiddenRenderers)
+            {
+                r.enabled = false;
+            }
         }
 
         PlayerChaseEffectController chase = player.GetComponent<PlayerChaseEffectController>();
@@ -196,18 +251,17 @@ public class PrologueFinaleCutscene : MonoBehaviour
         yaw = player.transform.eulerAngles.y;
         pitch = Mathf.DeltaAngle(0f, cam.transform.localEulerAngles.x);
         CaptureAmbient();
-        SetAmbient(startAmbient); // 처음부터 명암을 진하게 — 형광등 빛을 받은 곳과 그림자 차이가 커야 서 있는 간호사가 섬뜩함
+        SetAmbient(startAmbient);
+        CreateStepSource();
 
-        // 간호사는 처음부터 그 자리에 세워 둠 (플레이어는 문을 보고 있어 아직 못 봄) — 고개만 살짝 꺾어 둠(멀뚱히 선 대기 자세 대신)
-        JointPoser poser = new JointPoser(nurse);
-        nurse.Pin(nurseStart.position, standPoint.position);
-        poser.Freeze();
-        tiltHead = true;
+        // 간호사는 숨겨 둠 — 문을 열려고 할 때 복도 입구로 등장
+        PrepareNurseSounds();
+        nurse.Vanish();
 
         // ① 문 앞으로 다가서며 문을 봄 → 덜컹
         yield return MoveAndLook(standPoint.position, doorLookPoint.position, 0.35f);
         Play(rattleClip);
-        GameSfx.PlayDoorRattle(); // "안 돼… 왜 안 열려…!" 구간 문 덜컹 소리
+        GameSfx.PlayDoorRattle();
         SubtitleUI.ShowForDuration("나", rattleLine, rattleSeconds + 0.4f);
         for (float t = 0f; t < rattleSeconds; t += Time.deltaTime)
         {
@@ -218,97 +272,151 @@ public class PrologueFinaleCutscene : MonoBehaviour
 
         Apply(yaw, pitch, 0f);
 
-        // 등 뒤에서 무언가 다가오는 소리 — 문을 본 채 멈칫
-        PlayAt(approachClip, nurseStart.position);
+        // ② 복도 입구로 들어와 천천히 걸어옴 — 발소리가 먼저 들림
+        Vector3 entrance = GetEntrancePosition();
+        nurse.Appear(entrance, Quaternion.LookRotation(Flat(standPoint.position - entrance)));
+        nurse.WalkTo(standPoint.position);
+        nurse.SetChaseSpeed(approachSpeed);
+        voiceOn = true;
+        nextVoice = Time.time + 0.6f;
         yield return new WaitForSeconds(behindSoundPause);
 
-        // ② 천천히 뒤돌아봄 → 저편에 가만히 서 있음
-        yield return LookAt(NurseHead, turnSeconds);
-        // 멀리 서 있는 간호사에게 시선이 빨려 들어가듯 천천히 줌인
-        baseFov = cam.fieldOfView;
-        for (float t = 0f; t < stareSeconds; t += Time.deltaTime)
+        if (vr)
         {
-            cam.fieldOfView = Mathf.Lerp(baseFov, baseFov - stareZoom, Mathf.SmoothStep(0f, 1f, t / stareSeconds));
+            // 시야는 안 돌림 — 플레이어가 소리를 듣고 돌아볼 때까지(최대 vrLookTimeout)
+            for (float t = 0f; t < vrLookTimeout && !IsLookingAt(NurseHead, 40f); t += Time.deltaTime)
+            {
+                yield return null;
+            }
+        }
+        else
+        {
+            yield return LookAt(NurseHead, turnSeconds);
+            trackNurse = true; // 걸어오는 간호사를 시선이 따라감
+        }
+
+        yield return new WaitForSeconds(walkBeforeBlackout);
+
+        // ③ 복도 불이 전부 꺼지며 완전 암전
+        Log("암전");
+        yield return Blackout();
+        // 어둠 속에서 훌쩍 다가와 있음 — 손전등을 켜면 생각보다 가까이 (멀면 빛이 안 닿아 안 보였음)
+        CloseInDuringDark();
+        yield return new WaitForSeconds(darkBeforeFlashlight);
+
+        // ④ 손전등을 켜서 비춤 → 깜빡이며 약해지다 꺼짐
+        PrepareFlashlight();
+        PlayAtPlayer(flashlightOnClip);
+        flashOn = true;
+        flashLevel = 1f;
+        yield return new WaitForSeconds(flashlightHoldSeconds);
+
+        for (float t = 0f; t < flashlightDyingSeconds; t += Time.deltaTime)
+        {
+            float k = t / flashlightDyingSeconds;
+            flashLevel = Mathf.Lerp(1f, 0.08f, k * k);
+            // 갈수록 자주·길게 끊김
+            flashOn = Random.value > Mathf.Lerp(0.04f, 0.45f, k);
             yield return null;
         }
 
-        // ③ 간호사 쪽 형광등부터 하나씩 꺼짐 — 꺼질 때마다 주변광도 줄어 마지막엔 거의 암흑
-        for (int i = 0; i < corridorLights.Length; i++)
+        flashOn = false;
+        PlayAtPlayer(flashlightOffClip);
+        SubtitleUI.ShowForDuration("나", panicLine, 2.4f);
+        trackNurse = false;
+
+        // 어둠 속에서 (안 보이는 채로) 실제로 계속 걸어옴 — 원래 발소리·목소리가 진짜로 가까워짐
+        SetNurseVisible(false);
+        Vector3 toNurse = FlatPoint(nurse.transform.position) - FlatPoint(standPoint.position);
+        Vector3 stopAt = standPoint.position + toNurse.normalized * Mathf.Min(darkStopDistance, toNurse.magnitude);
+        stopAt.y = nurse.transform.position.y;
+        nurse.WalkTo(stopAt);
+        nurse.SetChaseSpeed(approachSpeed * 1.15f);
+        for (float t = 0f; t < darkApproachSeconds; t += Time.deltaTime)
         {
-            StartCoroutine(corridorLights[i].PopOff());
-            SetAmbient(Mathf.Lerp(startAmbient, darkAmbient, (i + 1f) / corridorLights.Length));
-            yield return new WaitForSeconds(lightOffInterval);
+            yield return null;
         }
 
-        yield return new WaitForSeconds(darkAfterLightsOff);
-
-        // ④ 깜빡일 때마다 더 가까이, 더 기괴하게
-        // 어둠 속에서 먼저 옮기고 자세를 바꾼 뒤 기다렸다가 켬 — 바로 켜면 발 붙이기(최근 0.25초 최저 발 높이로 골반을 맞춤)가
-        // 아직 새 자세에 맞춰지는 중이라 몸이 살짝 떴다 내려앉는 게 보였음
-        for (int i = 0; i < blinkContortion.Length; i++)
+        // ⑤ 손전등을 쳐서 다시 켬 → 아무도 없음
+        phantomPos = nurse.transform.position;
+        voiceOn = false;
+        nurse.Vanish();
+        SetNurseVisible(true);
+        PlayAtPlayer(hitClip);
+        yield return new WaitForSeconds(0.28f);
+        PlayAtPlayer(hitClip);
+        yield return new WaitForSeconds(0.22f);
+        flashLevel = 0.9f;
+        flashOn = true;
+        yield return new WaitForSeconds(0.06f);
+        flashOn = false;
+        yield return new WaitForSeconds(0.1f);
+        flashOn = true;
+        if (!vr)
         {
-            if (i > 0)
-            {
-                tiltHead = false; // 꺾인 자세부터는 관절 꺾기가 고개도 맡음
-                nurse.Pin(blinkPoints[Mathf.Min(i - 1, blinkPoints.Length - 1)].position, player.transform.position);
-                yield return poser.Contort(blinkContortion[i]);
-                yield return new WaitForSeconds(Mathf.Max(0.9f, blinkDarkSeconds * (1f - i * 0.1f))); // 발 붙이기가 새 자세에 다 맞춰지는 데 약 0.65초
-            }
-
-            yield return Blink(Random.Range(blinkOnSeconds.x, blinkOnSeconds.y), i);
+            // 걸어오던 쪽을 비춤 — 비어 있음
+            yield return LookAt(phantomPos + Vector3.up * 1.5f, 0.35f);
         }
 
-        yield return new WaitForSeconds(blinkDarkSeconds * 0.6f);
+        yield return new WaitForSeconds(emptyCorridorSeconds);
 
-        // ⑤ 완전 암전 → 붉은 등
+        // ⑥ 다시 꺼짐 → 정적 → 바로 앞에서 신음 → 붉은 등
+        flashOn = false;
+        yield return new WaitForSeconds(0.08f);
+        flashOn = true;
+        yield return new WaitForSeconds(0.05f);
+        flashOn = false;
+        PlayAtPlayer(flashlightOffClip);
+        yield return new WaitForSeconds(silenceBeforeGroan);
+
+        Vector3 finalPos = GetFinalPosition();
+        AudioClip groan = voiceClips.Length > 0 ? voiceClips[Random.Range(0, voiceClips.Length)] : groanClip;
+        PlayAt(groan, finalPos + Vector3.up * 1.5f);
+        yield return new WaitForSeconds(groanBeforeRed);
+
         Play(blackoutClip);
-        if (exitSign != null)
-        {
-            exitSign.Set(false);
-        }
-
-        foreach (Light l in extraLightsOff)
-        {
-            if (l != null)
-            {
-                l.enabled = false;
-            }
-        }
-
-        nurse.Pin(finalPoint.position, player.transform.position);
+        JointPoser poser = new JointPoser(nurse);
+        nurse.Pin(finalPos, HeadPosition);
+        poser.Freeze();
         yield return poser.Contort(finalContortion, faceForward: true);
-        cam.fieldOfView = baseFov; // 가까이 온 마지막은 넓은 화각으로
-        yield return LookAt(NurseHead, 0.2f);
-        yield return new WaitForSeconds(blackoutBeforeRed);
+        if (!vr)
+        {
+            yield return LookAt(NurseHead, 0.2f);
+        }
+
+        yield return new WaitForSeconds(0.6f); // 발 붙이기가 자세에 맞춰질 시간
         if (redLight != null)
         {
+            AimRedLight(finalPos);
             redLight.SwitchOn();
         }
 
         yield return new WaitForSeconds(redHoldSeconds);
 
-        // ⑥ 돌진
+        // 돌진
         Log("돌진");
         Play(dashClip);
         nurse.SetAnimatorState(2);
         nurse.Animator.speed = dashAnimSpeed;
         poser.Frenzy();
-        Vector3 from = finalPoint.position;
-        Vector3 toPlayer = player.transform.position - from;
-        toPlayer.y = 0f;
-        Vector3 to = player.transform.position - toPlayer.normalized * dashEndDistance;
+        Vector3 from = finalPos;
+        Vector3 toHead = HeadPosition - from;
+        toHead.y = 0f;
+        Vector3 to = HeadPosition - toHead.normalized * dashEndDistance;
         to.y = from.y;
         float startFov = cam.fieldOfView;
         for (float t = 0f; t < dashSeconds; t += Time.deltaTime)
         {
             float k = t / dashSeconds;
             nurse.transform.position = Vector3.Lerp(from, to, k * k);
-            Vector3 look = NurseHead - cam.transform.position;
-            Quaternion q = Quaternion.LookRotation(look);
-            yaw = q.eulerAngles.y;
-            pitch = Mathf.DeltaAngle(0f, q.eulerAngles.x);
-            Apply(yaw + Random.Range(-1f, 1f) * k, pitch + Random.Range(-1f, 1f) * k, Random.Range(-2f, 2f) * k);
-            cam.fieldOfView = Mathf.Lerp(startFov, startFov - 14f, k);
+            if (!vr)
+            {
+                Quaternion q = Quaternion.LookRotation(NurseHead - cam.transform.position);
+                yaw = q.eulerAngles.y;
+                pitch = Mathf.DeltaAngle(0f, q.eulerAngles.x);
+                Apply(yaw + Random.Range(-1f, 1f) * k, pitch + Random.Range(-1f, 1f) * k, Random.Range(-2f, 2f) * k);
+                cam.fieldOfView = Mathf.Lerp(startFov, startFov - 14f, k);
+            }
             yield return null;
         }
 
@@ -317,6 +425,282 @@ public class PrologueFinaleCutscene : MonoBehaviour
         TraitProgress.Add(TraitCatalog.Deaths); // 프롤로그 사망도 누적 사망 수에 (기 해금)
         HubArrival.FromPrologue = true; // 허브에서 바닥에 쓰러져 있다 깨어나는 연출
         SceneManager.LoadScene(hubSceneName);
+    }
+
+    // ── 새 연출 도우미 ────────────────────────────────────
+
+    private VRPlayerRig vrRig;
+    private bool vr;
+    private Renderer[] hiddenRenderers = { };
+    private Light flashLight;
+    private bool flashOn;
+    private float flashLevel = 1f;
+    private float flashBaseIntensity = 15f;
+    private bool trackNurse;
+    private AudioSource stepSource;
+    private bool stepsOn;
+    private bool stepsFollowNurse;
+    private Vector3 phantomPos;
+    private float nextStep;
+    private int stepIndex;
+
+    private Vector3 HeadPosition => vr && vrRig.HeadCamera != null ? vrRig.HeadCamera.transform.position : cam.transform.position;
+
+    private static Vector3 Flat(Vector3 v)
+    {
+        v.y = 0f;
+        return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward;
+    }
+
+    private static Vector3 FlatPoint(Vector3 p)
+    {
+        p.y = 0f;
+        return p;
+    }
+
+    private Vector3 GetEntrancePosition()
+    {
+        if (nurseEntrance != null) return nurseEntrance.position;
+        // 가장 먼 형광등(첫 번째)에서 플레이어 반대쪽으로 2.5m — 몇 걸음이면 빛 웅덩이로 들어옴
+        if (corridorLights.Length > 0 && corridorLights[0] != null)
+        {
+            Vector3 lamp = corridorLights[0].transform.position;
+            Vector3 p = lamp + Flat(lamp - standPoint.position) * 2.5f;
+            p.y = standPoint.position.y;
+            return p;
+        }
+        return nurseStart.position;
+    }
+
+    private AudioClip[] voiceClips = { };
+    private AudioSource voiceSource;
+    private bool voiceOn;
+    private float nextVoice;
+
+    /// <summary>
+    /// 간호사에게 원래 들어 있는 소리를 씀 — 발소리(NurseGhostFootsteps, 발이 닿을 때 자동)는 멀리서도 들리게 거리만 늘리고,
+    /// 목소리는 NurseGhostHideVoice/NurseGhostSound의 NurseGhostVoice를 입 높이에서 간격을 두고 재생.
+    /// 안 보이게 숨겨도 발이 계속 움직이게 Animator는 화면 밖에서도 갱신.
+    /// </summary>
+    private void PrepareNurseSounds()
+    {
+        if (nurse.Animator != null) nurse.Animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+        foreach (MonoBehaviour mb in nurse.GetComponentsInChildren<MonoBehaviour>(true))
+        {
+            if (mb == null) continue;
+            string type = mb.GetType().Name;
+            if (type == "SpatialSoundFx")
+            {
+                SetPrivate(mb, "maxDistance", soundMaxDistance);
+                SetPrivate(mb, "farVolume", 0.12f);
+                // 거리 곡선은 Awake에서 AudioSource에 한 번 적용되므로 다시 적용
+                var apply = mb.GetType().GetMethod("Apply", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                if (apply != null)
+                    foreach (AudioSource source in mb.GetComponents<AudioSource>()) apply.Invoke(mb, new object[] { source });
+            }
+            if (voiceClips.Length == 0 && (type == "NurseGhostHideVoice" || type == "NurseGhostSound"))
+            {
+                var field = mb.GetType().GetField("clips", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                if (field != null && field.GetValue(mb) is AudioClip[] clips && clips.Length > 0) voiceClips = clips;
+            }
+        }
+
+        var go = new GameObject("Finale_Voice");
+        go.transform.SetParent(nurse.transform, false);
+        go.transform.localPosition = new Vector3(0f, 1.5f, 0f);
+        voiceSource = go.AddComponent<AudioSource>();
+        voiceSource.playOnAwake = false;
+        voiceSource.spatialBlend = 1f;
+        voiceSource.dopplerLevel = 0f;
+        voiceSource.rolloffMode = AudioRolloffMode.Logarithmic; // 가까워질수록 확 커짐
+        voiceSource.minDistance = 1.5f;
+        voiceSource.maxDistance = soundMaxDistance;
+    }
+
+    private static void SetPrivate(object target, string name, float value)
+    {
+        var field = target.GetType().GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+        if (field != null && field.FieldType == typeof(float)) field.SetValue(target, value);
+    }
+
+    /// <summary>간호사를 안 보이게만(렌더러) — 걷기·발소리·목소리는 그대로.</summary>
+    private void SetNurseVisible(bool visible)
+    {
+        foreach (Renderer r in nurse.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = !visible;
+    }
+
+    private void CloseInDuringDark()
+    {
+        Vector3 toNurse = FlatPoint(nurse.transform.position) - FlatPoint(standPoint.position);
+        if (toNurse.magnitude <= flashRevealDistance) return;
+        Vector3 p = standPoint.position + toNurse.normalized * flashRevealDistance;
+        p.y = nurse.transform.position.y;
+        nurse.Appear(p, Quaternion.LookRotation(Flat(standPoint.position - p)));
+        nurse.WalkTo(standPoint.position);
+        nurse.SetChaseSpeed(approachSpeed);
+    }
+
+    private bool IsLookingAt(Vector3 point, float maxAngle)
+    {
+        Transform head = vr ? vrRig.HeadCamera.transform : cam.transform;
+        Vector3 to = point - head.position;
+        Vector3 f = head.forward;
+        to.y = 0f;
+        f.y = 0f;
+        return Vector3.Angle(f, to) < maxAngle;
+    }
+
+    /// <summary>복도 불·비상구 등·달빛·주변광·반사광까지 모두 끔 (달빛이 남아 암전 뒤에도 복도가 보였음).</summary>
+    private IEnumerator Blackout()
+    {
+        if (corridorLights.Length > 0)
+        {
+            corridorLights[corridorLights.Length - 1].PlayFlickerSound();
+        }
+
+        SetCorridor(false);
+        yield return new WaitForSeconds(0.07f);
+        SetCorridor(true);
+        yield return new WaitForSeconds(0.05f);
+        SetCorridor(false);
+        Play(blackoutClip);
+
+        if (exitSign != null)
+        {
+            exitSign.Set(false);
+        }
+
+        foreach (Light l in extraLightsOff)
+        {
+            if (l != null) l.enabled = false;
+        }
+
+        foreach (Light l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+        {
+            if (l != null && l.type == LightType.Directional) l.enabled = false;
+        }
+
+        SetAmbient(0f);
+    }
+
+    /// <summary>손전등을 손에 듦 — 없으면 하나 지급. 배터리 스크립트는 끄고 빛은 연출이 직접 조절.</summary>
+    private void PrepareFlashlight()
+    {
+        var inventory = player.GetComponent<InventoryManager>();
+        var energy = player.GetComponent<FlashlightEnergyController>();
+        var view = player.GetComponent<EquipmentViewController>();
+        Equipment flashlight = energy != null ? energy.FlashlightEquipment : null;
+        if (flashlight == null) flashlight = Resources.Load<Equipment>("ItemDatas/Equipment/FlashLight");
+        if (inventory == null || flashlight == null || view == null) return;
+
+        if (inventory.CountItem(flashlight) == 0) inventory.TryAcquireItem(flashlight, 1);
+        if (inventory.IsCamcorderHeld()) inventory.ToggleCamcorderHeld();
+        int index = inventory.slots.FindIndex(slot => slot != null && slot.item == flashlight);
+        if (index >= 0) inventory.SetSelectedSlot(index);
+        var mount = player.GetComponent<VRHeldItemMount>();
+        if (mount != null) mount.Stowed = false;
+
+        if (energy != null) energy.enabled = false;
+        if (view.TryGetEquipmentLight(flashlight, out Light light))
+        {
+            flashLight = light;
+            flashBaseIntensity = Mathf.Max(12f, light.intensity);
+        }
+
+        // 데스크톱: 문 앞에서 숨겼던 손을 다시 보임
+        foreach (Renderer r in hiddenRenderers)
+        {
+            if (r != null) r.enabled = true;
+        }
+        if (!vr && view.ItemViewCamera != null)
+        {
+            foreach (Renderer r in view.ItemViewCamera.GetComponentsInChildren<Renderer>(true)) r.enabled = true;
+        }
+    }
+
+    /// <summary>마지막 자리 — 데스크톱은 정해 둔 자리, VR은 플레이어가 보는 방향 앞(벽이 가까우면 정해 둔 자리).</summary>
+    private Vector3 GetFinalPosition()
+    {
+        if (!vr) return finalPoint.position;
+
+        Transform head = vrRig.HeadCamera.transform;
+        Vector3 dir = Flat(head.forward);
+        float want = Vector3.Distance(FlatPoint(finalPoint.position), FlatPoint(standPoint.position));
+        want = Mathf.Clamp(want, 2.5f, 4f);
+        Vector3 origin = head.position;
+        if (Physics.Raycast(origin, dir, out RaycastHit hit, want + 0.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            && !hit.collider.transform.IsChildOf(player.transform))
+        {
+            want = hit.distance - 0.6f;
+        }
+        if (want < 1.8f) return finalPoint.position;
+
+        Vector3 p = origin + dir * want;
+        p.y = standPoint.position.y;
+        return p;
+    }
+
+    /// <summary>붉은 등(비상구 표시등의 스포트)을 간호사 가슴 쪽으로.</summary>
+    private void AimRedLight(Vector3 nursePos)
+    {
+        Light red = redLight.GetComponent<Light>();
+        if (red == null || red.type != LightType.Spot) return;
+        Vector3 target = nursePos + Vector3.up * 1.4f;
+        red.transform.rotation = Quaternion.LookRotation(target - red.transform.position);
+        float d = Vector3.Distance(red.transform.position, target);
+        if (red.range < d + 2f) red.range = d + 2f;
+    }
+
+    private void CreateStepSource()
+    {
+        var go = new GameObject("Finale_Steps");
+        go.transform.SetParent(transform, false);
+        stepSource = go.AddComponent<AudioSource>();
+        stepSource.playOnAwake = false;
+        stepSource.spatialBlend = 1f;
+        stepSource.rolloffMode = AudioRolloffMode.Linear;
+        stepSource.minDistance = 4f;
+        stepSource.maxDistance = 60f;
+        stepSource.dopplerLevel = 0f;
+    }
+
+    private void Update()
+    {
+        if (!IsRunning) return;
+
+        // 걸어오는 동안 간호사 목소리(신음)
+        if (voiceOn && voiceSource != null && voiceClips.Length > 0 && Time.time >= nextVoice && nurse.gameObject.activeInHierarchy)
+        {
+            nextVoice = Time.time + Random.Range(voiceGap.x, voiceGap.y);
+            AudioClip v = voiceClips[Random.Range(0, voiceClips.Length)];
+            if (v != null) voiceSource.PlayOneShot(v, 1f);
+        }
+
+        // (예전 자체 발소리 — 지금은 간호사 원래 발소리를 씀, stepsOn을 켜지 않음)
+        if (stepsOn && stepSource != null && stepClips.Length > 0 && Time.time >= nextStep)
+        {
+            nextStep = Time.time + stepInterval;
+            stepSource.transform.position = stepsFollowNurse && nurse.gameObject.activeInHierarchy ? nurse.transform.position : phantomPos;
+            AudioClip clip = stepClips[stepIndex++ % stepClips.Length];
+            if (clip != null) stepSource.PlayOneShot(clip, 0.9f);
+        }
+
+        // 데스크톱: 걸어오는 간호사를 시선이 따라감
+        if (trackNurse && !vr && nurse.gameObject.activeInHierarchy)
+        {
+            Quaternion q = Quaternion.LookRotation(NurseHead - cam.transform.position);
+            yaw = Mathf.LerpAngle(yaw, q.eulerAngles.y, Time.deltaTime * 3f);
+            pitch = Mathf.Lerp(pitch, Mathf.DeltaAngle(0f, q.eulerAngles.x), Time.deltaTime * 3f);
+            Apply(yaw, pitch, 0f);
+        }
+    }
+
+    private void PlayAtPlayer(AudioClip clip)
+    {
+        if (clip == null) return;
+        if (audioSource != null) audioSource.PlayOneShot(clip);
+        else AudioSource.PlayClipAtPoint(clip, HeadPosition);
     }
 
     // 모든 형광등이 함께 지직 켜졌다 꺼짐
@@ -391,16 +775,22 @@ public class PrologueFinaleCutscene : MonoBehaviour
         {
             float k = Mathf.SmoothStep(0f, 1f, t / duration);
             player.transform.position = Vector3.Lerp(start, position, k);
-            Quaternion q = Quaternion.LookRotation(lookPoint - cam.transform.position);
-            Apply(Mathf.LerpAngle(startYaw, q.eulerAngles.y, k), Mathf.Lerp(startPitch, Mathf.DeltaAngle(0f, q.eulerAngles.x), k), 0f);
+            if (!vr)
+            {
+                Quaternion q = Quaternion.LookRotation(lookPoint - cam.transform.position);
+                Apply(Mathf.LerpAngle(startYaw, q.eulerAngles.y, k), Mathf.Lerp(startPitch, Mathf.DeltaAngle(0f, q.eulerAngles.x), k), 0f);
+            }
             yield return null;
         }
 
         player.transform.position = position;
-        Quaternion end = Quaternion.LookRotation(lookPoint - cam.transform.position);
-        yaw = end.eulerAngles.y;
-        pitch = Mathf.DeltaAngle(0f, end.eulerAngles.x);
-        Apply(yaw, pitch, 0f);
+        if (!vr)
+        {
+            Quaternion end = Quaternion.LookRotation(lookPoint - cam.transform.position);
+            yaw = end.eulerAngles.y;
+            pitch = Mathf.DeltaAngle(0f, end.eulerAngles.x);
+            Apply(yaw, pitch, 0f);
+        }
         if (cc != null)
         {
             cc.enabled = ccWasEnabled;
@@ -426,6 +816,7 @@ public class PrologueFinaleCutscene : MonoBehaviour
 
     private void Apply(float y, float p, float roll)
     {
+        if (vr) return; // VR에선 시야를 강제로 돌리지 않음
         player.transform.rotation = Quaternion.Euler(0f, y, 0f);
         cam.transform.localRotation = Quaternion.Euler(p, 0f, roll);
     }

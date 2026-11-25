@@ -267,7 +267,7 @@ public class SubtitleUI : MonoBehaviour
 
     private static bool ClickPressed()
     {
-        return Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return);
+        return GameInput.ConfirmPressed;
     }
 
     private void Build()

@@ -29,8 +29,12 @@ public class InteractionAimIndicator : MonoBehaviour
             }
         }
 
-        crosshair.SetPrompt(ResolvePrompt());
+        Current = ResolvePrompt();
+        crosshair.SetPrompt(Current);
     }
+
+    /// <summary>이번 프레임 표시 중인 행동 문구 (VR: 레이저 끝에 띄우는 데 씀).</summary>
+    public InteractionPrompt Current { get; private set; }
 
     private InteractionPrompt ResolvePrompt()
     {

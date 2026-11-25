@@ -692,7 +692,7 @@ public class InventoryManager : MonoBehaviour
 
     private void HandleSlotInput()
     {
-        if (Input.GetKeyDown(camcorderSelectKey))
+        if (GameInput.CamcorderPressed(camcorderSelectKey))
         {
             ToggleCamcorderHeld();
         }
@@ -702,9 +702,9 @@ public class InventoryManager : MonoBehaviour
             return;
         }
 
-        float wheel = Input.GetAxis("Mouse ScrollWheel");
-        if (wheel > 0f) ChangeSelectedSlot(-1);
-        else if (wheel < 0f) ChangeSelectedSlot(1);
+        int wheel = GameInput.ScrollStep;
+        if (wheel > 0) ChangeSelectedSlot(-1);
+        else if (wheel < 0) ChangeSelectedSlot(1);
 
         for (int i = 0; i < 9; i++)
         {

@@ -137,8 +137,9 @@ public class PlayerController : MonoBehaviour
     // 움직임 처리
     private void HandleMovement()
     {
-        float x = Input.GetAxisRaw("Horizontal");
-        float z = Input.GetAxisRaw("Vertical");
+        Vector2 moveInput = GameInput.Move;
+        float x = moveInput.x;
+        float z = moveInput.y;
         
         Vector3 move = transform.right * x + transform.forward * z;
 
@@ -146,7 +147,7 @@ public class PlayerController : MonoBehaviour
         Vector3 horizontalVelocity = new Vector3(controller.velocity.x, 0f, controller.velocity.z);
         bool isActuallyMoving = horizontalVelocity.sqrMagnitude > 0.1f;
 
-        if (Input.GetKey(KeyCode.LeftShift) && conditions.CanSprint() && isCrouching == false && z > 0.1f && isActuallyMoving)
+        if (GameInput.RunHeld && conditions.CanSprint() && isCrouching == false && z > 0.1f && isActuallyMoving)
         {
             if (isGrounded)
             {
@@ -155,7 +156,7 @@ public class PlayerController : MonoBehaviour
             }
         }
 
-        else if (Input.GetKeyUp(KeyCode.LeftShift) || conditions.GetCurrentStamina() <= 0f || (isRun && z < 0f))
+        else if (GameInput.RunReleased || conditions.GetCurrentStamina() <= 0f || (isRun && z < 0f))
         {
             isRun = false;
             conditions.StartStaminaRegen();
@@ -166,14 +167,14 @@ public class PlayerController : MonoBehaviour
         }
 
         // 웅크리기 키 (예: 좌측 컨트롤 키)
-        if (Input.GetKeyDown(KeyCode.LeftControl))
+        if (GameInput.CrouchPressed)
         {
             if (isGrounded)
             {
                 isCrouching = true;
             }
         }
-        else if (Input.GetKeyUp(KeyCode.LeftControl))
+        else if (GameInput.CrouchReleased)
         {
             // 일어서기 시도
             if (CheckCeiling())
@@ -185,7 +186,7 @@ public class PlayerController : MonoBehaviour
 
         // 만약 키를 뗐는데 머리 위에 장애물이 있어서 못 일어난 상태라면,
         // 장애물이 없어졌을 때 자동으로 일어서도록 처리 (Toggle 방식이 아닌 Hold 방식일 때)
-        if (isCrouching && !Input.GetKey(KeyCode.LeftControl))
+        if (isCrouching && !GameInput.CrouchHeld)
         {
             if (CheckCeiling())
             {
@@ -199,7 +200,7 @@ public class PlayerController : MonoBehaviour
 
         // 일어서는 전환 중 뒤늦게 천장이 감지되면 기존 웅크리기 유지 로직처럼 다시 웅크리게 합니다.
         if (!isCrouching &&
-            !Input.GetKey(KeyCode.LeftControl) &&
+            !GameInput.CrouchHeld &&
             controller.height < normalHeight - 0.02f &&
             !CheckCeiling())
         {

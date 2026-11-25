@@ -147,8 +147,9 @@ public class TutorialTipPopupUI : MonoBehaviour
         }
 
         if (Input.GetKeyDown(KeyCode.Space)
-            || Input.GetKeyDown(KeyCode.Escape)
-            || Input.GetMouseButtonDown(0))
+            || GameInput.PausePressed(KeyCode.Escape)
+            || Input.GetMouseButtonDown(0)
+            || (GameInput.ConfirmPressed && !Input.GetKeyDown(KeyCode.Return)))
         {
             Close();
         }

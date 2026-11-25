@@ -85,7 +85,7 @@ public class StoryDocumentReader : MonoBehaviour
         while (true)
         {
             shown += Time.unscaledDeltaTime;
-            bool pressed = Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Mouse0) || Input.GetKeyDown(KeyCode.Space);
+            bool pressed = GameInput.InteractPressed || GameInput.ConfirmPressed;
             if (shown >= MinShowTime && pressed)
             {
                 break;

@@ -1,0 +1,260 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// 게임 조작 입력을 한곳에서 읽는 공용 진입점.
+/// 키보드·마우스는 예전과 똑같이 옛 Input(Input.GetKey 등)을 그대로 읽고,
+/// VR 컨트롤러(Quest 2, OpenXR)는 Input System 액션으로 읽어 OR로 합칩니다.
+/// 컨트롤러가 없으면 VR 쪽은 항상 0/false라 기존 조작에 영향이 없습니다.
+///
+/// Quest 2 배치 (오른손잡이 기준)
+///   왼쪽 스틱 = 이동, 왼손 트리거 = 달리기(누르는 동안)
+///   오른손 그립 = 상호작용(E), 오른손 트리거 = 사용(좌클릭), A = 보조 사용(우클릭 길게)
+///   B = 웅크리기(누르는 동안), X = 충전(R), Y = 캠코더 꺼내기/넣기(F), 왼손 그립 = 인벤토리(VR)
+///   오른쪽 스틱 위/아래 = 휠 한 칸(아이템 전환·캠코더 줌), 좌/우 = 스냅 회전(VR), 왼손 메뉴 = 일시정지(ESC)
+///   확인(자막·팁·일지 닫기) = 오른손 트리거 또는 A
+/// </summary>
+public static class GameInput
+{
+    const float StickStepThreshold = 0.7f;
+    const float StickStepRelease = 0.35f;
+
+    static InputActionMap xrMap;
+    static InputAction xrMove, xrRun, xrCrouch, xrInteract, xrUse, xrAlt, xrReload, xrCamcorder, xrScroll, xrMenu, xrLeftGrip, xrGripValue;
+
+    static int scrollFrame = -1;
+    static int scrollStep;
+    static bool scrollLatched;
+
+    /// <summary>헤드셋이 실제로 켜져 있는지 (Link 연결 + XR 초기화).</summary>
+    public static bool XRActive => UnityEngine.XR.XRSettings.isDeviceActive;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics()
+    {
+        xrMap?.Dispose();
+        xrMap = null;
+        scrollFrame = -1;
+        scrollStep = 0;
+        scrollLatched = false;
+        turnFrame = -1;
+        turnStep = 0;
+        turnLatched = false;
+        BlockXRItemUse = false;
+    }
+
+    static void Ensure()
+    {
+        if (xrMap != null) return;
+
+        xrMap = new InputActionMap("GameInput_XR");
+        xrMove = Add("Move", InputActionType.Value, "<XRController>{LeftHand}/{Primary2DAxis}", "Vector2");
+        xrRun = Add("Run", InputActionType.Button, "<XRController>{LeftHand}/{TriggerButton}");
+        xrCrouch = Add("Crouch", InputActionType.Button, "<XRController>{RightHand}/{SecondaryButton}");
+        xrInteract = Add("Interact", InputActionType.Button, "<XRController>{RightHand}/{GripButton}");
+        xrUse = Add("Use", InputActionType.Button, "<XRController>{RightHand}/{TriggerButton}");
+        xrAlt = Add("AltUse", InputActionType.Button, "<XRController>{RightHand}/{PrimaryButton}");
+        xrReload = Add("Reload", InputActionType.Button, "<XRController>{LeftHand}/{PrimaryButton}");
+        xrCamcorder = Add("Camcorder", InputActionType.Button, "<XRController>{LeftHand}/{SecondaryButton}");
+        xrScroll = Add("Scroll", InputActionType.Value, "<XRController>{RightHand}/{Primary2DAxis}", "Vector2");
+        xrMenu = Add("Menu", InputActionType.Button, "<XRController>{LeftHand}/{MenuButton}");
+        xrLeftGrip = Add("LeftGrip", InputActionType.Button, "<XRController>{LeftHand}/{GripButton}");
+        xrGripValue = Add("GripValue", InputActionType.Value, "<XRController>{RightHand}/{Grip}", "Axis");
+        xrMap.Enable();
+    }
+
+    static InputAction Add(string name, InputActionType type, string binding, string expectedControlType = null)
+    {
+        var action = xrMap.AddAction(name, type, binding);
+        if (expectedControlType != null) action.expectedControlType = expectedControlType;
+        return action;
+    }
+
+    static bool Pressed(ref InputAction a) { Ensure(); return a.WasPressedThisFrame(); }
+    static bool Released(ref InputAction a) { Ensure(); return a.WasReleasedThisFrame(); }
+    static bool Held(ref InputAction a) { Ensure(); return a.IsPressed(); }
+
+    // ── 이동 ─────────────────────────────────────────────
+
+    /// <summary>이동 입력 (x = 좌우, y = 앞뒤). 키보드는 GetAxisRaw 그대로, 스틱이 더 크면 스틱.</summary>
+    public static Vector2 Move
+    {
+        get
+        {
+            Ensure();
+            var key = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+            var stick = xrMove.ReadValue<Vector2>();
+            if (stick.sqrMagnitude < 0.15f * 0.15f) stick = Vector2.zero;
+            return stick.sqrMagnitude > key.sqrMagnitude ? stick : key;
+        }
+    }
+
+    public static bool RunHeld => Input.GetKey(KeyCode.LeftShift) || Held(ref xrRun);
+    public static bool RunReleased => Input.GetKeyUp(KeyCode.LeftShift) || Released(ref xrRun);
+
+    public static bool CrouchHeld => Input.GetKey(KeyCode.LeftControl) || Held(ref xrCrouch);
+    public static bool CrouchPressed => Input.GetKeyDown(KeyCode.LeftControl) || Pressed(ref xrCrouch);
+    public static bool CrouchReleased => Input.GetKeyUp(KeyCode.LeftControl) || Released(ref xrCrouch);
+
+    // ── 상호작용·사용 ───────────────────────────────────
+
+    /// <summary>E (Input Manager "Interact").</summary>
+    public static bool InteractPressed =>
+        interactConsumedFrame != Time.frameCount
+        && (Input.GetButtonDown("Interact") || Pressed(ref xrInteract));
+    public static bool InteractHeld => Input.GetButton("Interact") || Held(ref xrInteract);
+
+    static int interactConsumedFrame = -1;
+
+    /// <summary>
+    /// 이번 프레임의 상호작용 입력을 다른 곳이 처리했음 — 이후 InteractPressed는 false.
+    /// (VR: 오른손 그립으로 아이템을 집으면 PlayerInteractor가 같은 그립으로 '획득'하지 않게)
+    /// </summary>
+    public static void ConsumeInteract() => interactConsumedFrame = Time.frameCount;
+
+    /// <summary>VR 왼손 그립 (인벤토리 열기).</summary>
+    public static bool LeftGripHeldXR => Held(ref xrLeftGrip);
+
+    /// <summary>이번 프레임의 사용(트리거·좌클릭) 입력을 다른 곳이 처리했음 — 이후 UsePressed·ConfirmPressed의 트리거는 false.</summary>
+    public static void ConsumeUse() => useConsumedFrame = Time.frameCount;
+    static int useConsumedFrame = -1;
+
+    /// <summary>VR 오른손 트리거만 (마우스 제외).</summary>
+    public static bool TriggerPressedXR => useConsumedFrame != Time.frameCount && Pressed(ref xrUse);
+
+    /// <summary>VR 오른손 그립만 (키보드 E 제외).</summary>
+    public static bool GripPressedXR => interactConsumedFrame != Time.frameCount && Pressed(ref xrInteract);
+    /// <summary>
+    /// VR 오른손 그립을 쥐고 있는지 — 버튼 판정(절반 이상)보다 느슨하게(값 0.2 이상)
+    /// 쥔 물건이 살짝 힘을 뺄 때마다 놓쳐 던져지지 않게.
+    /// </summary>
+    public static bool GripHeldXR
+    {
+        get
+        {
+            if (Held(ref xrInteract)) return true;
+            Ensure();
+            return xrGripValue.ReadValue<float>() > 0.2f;
+        }
+    }
+
+    /// <summary>
+    /// VR: 켜져 있으면 컨트롤러의 아이템 사용 입력(트리거·A·X)을 무시 — 왼손 인벤토리를 여는 동안 손에 든 아이템이 쓰이지 않게.
+    /// 키보드·마우스엔 영향 없음.
+    /// </summary>
+    public static bool BlockXRItemUse;
+
+    static bool XRUseAllowed => !BlockXRItemUse && useConsumedFrame != Time.frameCount;
+
+    /// <summary>좌클릭 — 장비 사용, 잠긴 문 열쇠.</summary>
+    public static bool UsePressed => Input.GetKeyDown(KeyCode.Mouse0) || (XRUseAllowed && Pressed(ref xrUse));
+
+    /// <summary>우클릭 — Active 아이템 길게 사용, 램프 켜기.</summary>
+    public static bool AltUsePressed => Input.GetKeyDown(KeyCode.Mouse1) || (!BlockXRItemUse && Pressed(ref xrAlt));
+    public static bool AltUseHeld => Input.GetKey(KeyCode.Mouse1) || (!BlockXRItemUse && Held(ref xrAlt));
+
+    /// <summary>R — 손전등 충전.</summary>
+    public static bool ReloadPressed => Input.GetKeyDown(KeyCode.R) || (!BlockXRItemUse && Pressed(ref xrReload));
+
+    /// <summary>F(인스펙터 키) — 캠코더 꺼내기/넣기.</summary>
+    public static bool CamcorderPressed(KeyCode key) => Input.GetKeyDown(key) || Pressed(ref xrCamcorder);
+
+    // ── 휠 ───────────────────────────────────────────────
+
+    /// <summary>
+    /// 휠 한 칸 (+1 = 위로, −1 = 아래로, 0 = 없음). 마우스 휠 또는 오른쪽 스틱을 위/아래로 한 번 튕김.
+    /// 같은 프레임에 여러 스크립트가 읽어도 같은 값.
+    /// </summary>
+    public static int ScrollStep
+    {
+        get
+        {
+            if (scrollFrame == Time.frameCount) return scrollStep;
+            scrollFrame = Time.frameCount;
+            Ensure();
+
+            float wheel = Input.mouseScrollDelta.y;
+            int step = wheel > 0.01f ? 1 : wheel < -0.01f ? -1 : 0;
+
+            Vector2 rs = xrScroll.ReadValue<Vector2>();
+            float y = rs.y;
+            if (!scrollLatched && Mathf.Abs(y) > StickStepThreshold && Mathf.Abs(y) > Mathf.Abs(rs.x))
+            {
+                scrollLatched = true;
+                if (step == 0) step = y > 0f ? 1 : -1;
+            }
+            else if (scrollLatched && Mathf.Abs(y) < StickStepRelease)
+            {
+                scrollLatched = false;
+            }
+
+            scrollStep = step;
+            return step;
+        }
+    }
+
+    /// <summary>
+    /// VR 스냅 회전 한 번 (+1 = 오른쪽, −1 = 왼쪽, 0 = 없음). 오른쪽 스틱을 좌우로 튕김.
+    /// 같은 프레임에 여러 번 읽어도 같은 값.
+    /// </summary>
+    public static int TurnStep
+    {
+        get
+        {
+            if (turnFrame == Time.frameCount) return turnStep;
+            turnFrame = Time.frameCount;
+            Ensure();
+
+            Vector2 rs = xrScroll.ReadValue<Vector2>();
+            int step = 0;
+            if (!turnLatched && Mathf.Abs(rs.x) > StickStepThreshold && Mathf.Abs(rs.x) > Mathf.Abs(rs.y))
+            {
+                turnLatched = true;
+                step = rs.x > 0f ? 1 : -1;
+            }
+            else if (turnLatched && Mathf.Abs(rs.x) < StickStepRelease)
+            {
+                turnLatched = false;
+            }
+
+            turnStep = step;
+            return step;
+        }
+    }
+
+    /// <summary>VR 부드러운 회전 입력 (오른쪽 스틱 좌우, −1~1). 위아래(휠)가 더 크면 0.</summary>
+    public static float TurnAxis
+    {
+        get
+        {
+            Ensure();
+            Vector2 rs = xrScroll.ReadValue<Vector2>();
+            return Mathf.Abs(rs.x) > Mathf.Abs(rs.y) ? rs.x : 0f;
+        }
+    }
+
+    static int turnFrame = -1;
+    static int turnStep;
+    static bool turnLatched;
+
+    /// <summary>캠코더 줌처럼 휠 양이 필요한 곳 — 마우스는 원래 값, 스틱 한 칸은 1.</summary>
+    public static float ScrollAmount
+    {
+        get
+        {
+            float wheel = Input.mouseScrollDelta.y;
+            if (Mathf.Abs(wheel) > 0.01f) { _ = ScrollStep; return wheel; }
+            return ScrollStep;
+        }
+    }
+
+    // ── 확인·메뉴 ────────────────────────────────────────
+
+    /// <summary>자막·팁·일지 닫기 — 좌클릭·Space·Enter 또는 오른손 트리거·A.</summary>
+    public static bool ConfirmPressed =>
+        Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return)
+        || (useConsumedFrame != Time.frameCount && Pressed(ref xrUse)) || Pressed(ref xrAlt);
+
+    /// <summary>ESC(인스펙터 키) — 일시정지, 팝업 닫기.</summary>
+    public static bool PausePressed(KeyCode key) => Input.GetKeyDown(key) || Pressed(ref xrMenu);
+}

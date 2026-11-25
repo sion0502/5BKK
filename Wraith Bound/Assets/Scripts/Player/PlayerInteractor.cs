@@ -4,6 +4,8 @@ public class PlayerInteractor : MonoBehaviour
 {
     [Header("Interaction Settings")]
     [SerializeField] private Camera playerCamera;
+    [Tooltip("상호작용 조준 기준(위치·정면). 비면 playerCamera. VR에선 오른손")]
+    public Transform aimTransform;
     [SerializeField] public float interactRange = 3f;
     [SerializeField] private InteractionCrosshairUI interactionUI;
     [SerializeField] private bool logInteractionFailures = true;
@@ -18,6 +20,12 @@ public class PlayerInteractor : MonoBehaviour
     public string CurrentLabel { get; private set; }
     public Camera ViewCamera => playerCamera;
 
+    /// <summary>VR: 손에서 닿는 상호작용 거리(m). 0이면 제한 없음(데스크톱). VRPlayerRig가 설정.</summary>
+    public static float VRReach;
+
+    /// <summary>VR이면 거리를 손 닿는 거리로 줄임 — 손 레이저로 멀리까지 다 상호작용되던 것.</summary>
+    public static float Reach(float range) => VRReach > 0f ? Mathf.Min(range, VRReach) : range;
+
     public static float GetTargetRange(IInteractable target)
     {
         if (target is DoorClick door) return Mathf.Max(0f, door.interactDistance);
@@ -30,8 +38,16 @@ public class PlayerInteractor : MonoBehaviour
         if (player == null || range <= 0f) return false;
         PlayerInteractor interactor = player.GetComponent<PlayerInteractor>();
         Camera camera = interactor != null ? interactor.InteractionCamera : player.GetComponentInChildren<Camera>();
-        return camera != null && TryGetInteractionHit(new Ray(camera.transform.position, camera.transform.forward),
-            range, player.transform, out RaycastHit hit) && ReferenceEquals(ResolveTarget(hit.collider), target);
+        return camera != null && TryGetInteractionHit(AimRayFrom(camera),
+            Reach(range), player.transform, out RaycastHit hit) && ReferenceEquals(ResolveTarget(hit.collider), target);
+    }
+
+    /// <summary>상호작용 조준 레이 — 카메라의 플레이어에 aimTransform(VR 손)이 있으면 그것, 없으면 카메라 정면.</summary>
+    public static Ray AimRayFrom(Camera camera)
+    {
+        PlayerInteractor interactor = camera != null ? camera.GetComponentInParent<PlayerInteractor>() : null;
+        Transform aim = interactor != null && interactor.aimTransform != null ? interactor.aimTransform : camera.transform;
+        return new Ray(aim.position, aim.forward);
     }
 
     void Awake()
@@ -214,8 +230,8 @@ public class PlayerInteractor : MonoBehaviour
         string label = null;
         PlayerHidingController hiding = GetComponent<PlayerHidingController>();
         if (playerCamera != null && (hiding == null || (!hiding.isHiding && !hiding.IsTransitioning)) &&
-            TryGetInteractionHit(new Ray(playerCamera.transform.position, playerCamera.transform.forward),
-                interactRange, transform, out RaycastHit hit))
+            TryGetInteractionHit(AimRayFrom(playerCamera),
+                Reach(interactRange), transform, out RaycastHit hit))
         {
             CurrentHitCollider = hit.collider;
             CurrentHitDistance = hit.distance;
@@ -233,9 +249,9 @@ public class PlayerInteractor : MonoBehaviour
         // 표시는 InteractionAimIndicator가 함 (여기서 SetItemName을 부르면 실행 순서에 따라 링 문구를 지움)
         CurrentTarget = target;
         CurrentLabel = label;
-        if (target != null && Input.GetButtonDown("Interact"))
+        if (target != null && GameInput.InteractPressed)
             target.Interact(gameObject);
-        else if (logInteractionFailures && Input.GetButtonDown("Interact"))
+        else if (logInteractionFailures && GameInput.InteractPressed)
         {
             string reason = CurrentHitCollider != null
                 ? $"No usable target selected. Crosshair surface: {GetObjectPath(CurrentHitCollider.transform)} ({CurrentHitCollider.GetType().Name}, distance {CurrentHitDistance:F2}m). Aim, target range, or occlusion prevented interaction."

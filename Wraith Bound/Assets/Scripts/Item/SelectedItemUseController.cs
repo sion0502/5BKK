@@ -61,7 +61,7 @@ public class SelectedItemUseController : MonoBehaviour
 
     private void HandlePassiveLampToggle()
     {
-        if (!Input.GetKeyDown(KeyCode.Mouse1) || passiveLantern == null || !passiveLantern.HasToggleableLamp())
+        if (!GameInput.AltUsePressed || passiveLantern == null || !passiveLantern.HasToggleableLamp())
         {
             return;
         }
@@ -78,7 +78,7 @@ public class SelectedItemUseController : MonoBehaviour
     private void HandleFlashlightBatteryRecharge()
     {
         if (gameObject.scene.name == Chapter1TileTestNavigation.TestSceneName ||
-            !Input.GetKeyDown(KeyCode.R) || flashlightEnergy == null)
+            !GameInput.ReloadPressed || flashlightEnergy == null)
         {
             return;
         }
@@ -88,13 +88,15 @@ public class SelectedItemUseController : MonoBehaviour
 
     private void HandleEquipmentUse()
     {
-        if (!Input.GetKeyDown(KeyCode.Mouse0))
+        if (!GameInput.UsePressed)
         {
             return;
         }
 
         // 열쇠 잠긴 문을 조준한 좌클릭은 문(LockedDoor)만 처리 — 캠코더 뷰파인더·손전등 토글이 같이 실행되던 문제
-        if (player != null && LockedDoor.ClaimsLeftClickThisFrame(player.cameraTransform))
+        PlayerInteractor aimSource = GetComponent<PlayerInteractor>();
+        Transform aimOrigin = aimSource != null && aimSource.aimTransform != null ? aimSource.aimTransform : (player != null ? player.cameraTransform : null);
+        if (aimOrigin != null && LockedDoor.ClaimsLeftClickThisFrame(aimOrigin))
         {
             return;
         }
@@ -195,7 +197,7 @@ public class SelectedItemUseController : MonoBehaviour
 
     private void HandleActiveItemHoldUse()
     {
-        if (Input.GetKeyDown(KeyCode.Mouse1))
+        if (GameInput.AltUsePressed)
         {
             Items selectedItem = inventory != null ? inventory.GetSelectedItem() : null;
             holdingActiveItem = selectedItem as ActiveItem;
@@ -208,7 +210,7 @@ public class SelectedItemUseController : MonoBehaviour
             holdTimer = 0f;
         }
 
-        if (!Input.GetKey(KeyCode.Mouse1))
+        if (!GameInput.AltUseHeld)
         {
             ResetActiveHold();
             return;
@@ -263,6 +265,8 @@ public class SelectedItemUseController : MonoBehaviour
 
     private bool IsPointerOverUI()
     {
+        // VR에선 마우스 커서가 모니터 아무 데나 있어 UI 위로 오면 손전등 등이 막혔음 — 무시
+        if (GameInput.XRActive) return false;
         return EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
     }
 }

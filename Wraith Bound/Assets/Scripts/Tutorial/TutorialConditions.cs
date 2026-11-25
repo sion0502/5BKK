@@ -96,7 +96,7 @@ public class TutorialConditions
                 return ToProgress(IsViewfinderActive());
 
             case TutorialCondition.CamcorderZoom:
-                bool zoomed = IsViewfinderActive() && Mathf.Abs(Input.mouseScrollDelta.y) > 0.01f;
+                bool zoomed = IsViewfinderActive() && GameInput.ScrollStep != 0;
                 return Accumulate(zoomed ? 1f : 0f, step.requiredAmount);
 
             case TutorialCondition.CamcorderStow:
@@ -194,7 +194,7 @@ public class TutorialConditions
         }
 
         // 같은 슬롯 번호를 다시 누르거나, 슬롯이 하나뿐이라 인덱스가 안 바뀌는 경우도 전환 시도로 인정
-        if (!inventory.IsCamcorderHeld() && (IsNumberKeyDown() || Mathf.Abs(Input.mouseScrollDelta.y) > 0.01f))
+        if (!inventory.IsCamcorderHeld() && (IsNumberKeyDown() || GameInput.ScrollStep != 0))
         {
             hasSwitchedSlot = true;
         }

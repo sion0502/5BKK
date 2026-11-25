@@ -157,6 +157,8 @@ public static class PrologueFinaleSetup
         so.FindProperty("finalPoint").objectReferenceValue = final;
         so.FindProperty("audioSource").objectReferenceValue = audio;
         so.ApplyModifiedPropertiesWithoutUndo();
+        // 새 연출(2026-11-25) 소리 — 간호사 입구는 비워 두면 가장 먼 형광등 너머로 자동
+        PrologueFinaleSounds.Assign(cutscene);
 
         // 비상구 문: 잠긴 문 안내 → 컷씬 시작
         PrologueFinaleDoor door = null;

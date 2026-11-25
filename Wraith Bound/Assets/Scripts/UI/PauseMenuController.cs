@@ -61,7 +61,7 @@ public class PauseMenuController : MonoBehaviour
             return;
         }
 
-        if (Input.GetKeyDown(pauseKey))
+        if (GameInput.PausePressed(pauseKey))
         {
             if (isPaused && IsSettingsOpen)
             {
@@ -406,7 +406,10 @@ public class PauseMenuController : MonoBehaviour
     {
         return behaviour is Camera
             || behaviour is AudioListener
-            || behaviour is UniversalAdditionalCameraData;
+            || behaviour is UniversalAdditionalCameraData
+            // VR: 머리·손 추적과 VR 메뉴 표시·레이저는 일시정지 중에도 동작해야 함
+            || behaviour is UnityEngine.InputSystem.XR.TrackedPoseDriver
+            || behaviour is IVRKeepEnabledDuringPause;
     }
 
     private void SetGameplayEnabled(bool enabled)

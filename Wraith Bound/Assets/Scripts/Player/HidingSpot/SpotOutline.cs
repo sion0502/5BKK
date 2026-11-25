@@ -28,7 +28,7 @@ public class SpotOutline : MonoBehaviour
         }
 
         bool shouldShow = false;
-        Ray ray = new Ray(viewCamera.transform.position, viewCamera.transform.forward);
+        Ray ray = PlayerInteractor.AimRayFrom(viewCamera);
         Transform playerRoot = null;
         PlayerInteractor interactor = viewCamera.GetComponentInParent<PlayerInteractor>();
         if (interactor != null) playerRoot = interactor.transform;

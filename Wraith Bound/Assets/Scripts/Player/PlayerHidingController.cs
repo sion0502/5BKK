@@ -8,6 +8,9 @@ public class PlayerHidingController : MonoBehaviour
 
     public Transform playerCamera;
 
+    [Tooltip("Hiding spot aim ray origin/direction. Empty = playerCamera. (VR: real head camera)")]
+    public Transform aimTransform;
+
     PlayerController playerController;
     MonoBehaviour mouseLook;
     PlayerAudioMixerController playerAudioMixerController;
@@ -87,7 +90,7 @@ public class PlayerHidingController : MonoBehaviour
             // RecoverBreathOutsideHiding(); // 숨 참기 시스템 비활성화
         }
 
-        if (Input.GetButtonDown("Interact"))
+        if (GameInput.InteractPressed)
         {
             if (isHiding)
             {
@@ -161,12 +164,12 @@ public class PlayerHidingController : MonoBehaviour
     {
         Ray ray =
             new Ray(
-                playerCamera.position,
-                playerCamera.forward);
+                (aimTransform != null ? aimTransform : playerCamera).position,
+                (aimTransform != null ? aimTransform : playerCamera).forward);
 
         if (PlayerInteractor.TryGetInteractionHit(
             ray,
-            interactionDistance,
+            PlayerInteractor.Reach(interactionDistance),
             transform,
             out RaycastHit hit))
         {

@@ -75,7 +75,7 @@ public class LockedDoor : MonoBehaviour
         }
 #endif
 
-        if (Input.GetKeyDown(KeyCode.Mouse0) && IsAimedAtThisDoor())
+        if (GameInput.UsePressed && IsAimedAtThisDoor())
         {
             lastHandledClickFrame = Time.frameCount;
             TryUnlockWithKey();
@@ -102,7 +102,7 @@ public class LockedDoor : MonoBehaviour
         int hitCount = Physics.RaycastNonAlloc(
             new Ray(viewOrigin.position, viewOrigin.forward),
             HitBuffer,
-            MaxKeyUseDistance,
+            PlayerInteractor.Reach(MaxKeyUseDistance),
             Physics.DefaultRaycastLayers,
             QueryTriggerInteraction.Ignore);
 
@@ -242,7 +242,7 @@ public class LockedDoor : MonoBehaviour
             return false;
         }
 
-        Ray ray = new Ray(viewCamera.transform.position, viewCamera.transform.forward);
+        Ray ray = PlayerInteractor.AimRayFrom(viewCamera);
         int hitCount = Physics.RaycastNonAlloc(
             ray,
             HitBuffer,
