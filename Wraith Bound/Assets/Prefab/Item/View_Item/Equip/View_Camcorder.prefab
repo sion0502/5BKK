@@ -30,8 +30,60 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 6220623396319369469}
+  - {fileID: 191874009956072269}
   m_Father: {fileID: 7653168108913491658}
   m_LocalEulerAnglesHint: {x: -7, y: -8, z: 0}
+--- !u!1 &4262085619189412730
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 191874009956072269}
+  - component: {fileID: 2989531494128241528}
+  m_Layer: 0
+  m_Name: VR_Grip
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &191874009956072269
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4262085619189412730}
+  serializedVersion: 2
+  m_LocalRotation: {x: 1, y: 9.313226e-10, z: -3.4694474e-18, w: 0.0000000037252907}
+  m_LocalPosition: {x: 0.04615802, y: 0.0073706047, z: 6.4028427e-10}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6146147843401789825}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2989531494128241528
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4262085619189412730}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d741adaf19cf0e44abb6269f9b0451c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VRGripPoint
+  indexCurl: 0.85
+  fingersCurl: 1
+  thumbCurl: 0.7
+  lensOnPinkySide: 1
+  allowReverse: 1
+  spinRange: 0
+  slideRange: 0
 --- !u!1 &7870485443953574502
 GameObject:
   m_ObjectHideFlags: 0
@@ -132,6 +184,12 @@ MonoBehaviour:
   filmGrainIntensity: 0.55
   filmGrainResponse: 0.4
   filmGrainType: 5
+  zoomGlitchDuration: 0.3
+  zoomGlitchGrain: 0.8
+  zoomGlitchAberration: 1
+  zoomGlitchDistortion: 0.05
+  zoomGlitchExposureFlicker: 0.25
+  zoomGlitchScreenTear: 0.006
   irIntensity: 6
   irNearSurfaceBrightnessCap: 0.1
   irRange: 22
@@ -146,7 +204,9 @@ MonoBehaviour:
   - {fileID: 21300000, guid: b6167ea54c53d764681909ec72adecb2, type: 3}
   useClip: {fileID: 0}
   useSoundVolume: 0.8
+  useSoundScaleV3: 0.05
   useSoundDelay: 1
+  handheldScreenLocalScale: {x: 0.088, y: 0.066, z: 0.0125}
 --- !u!1001 &8237537056588940775
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -40,6 +40,7 @@ Transform:
   - {fileID: 1918187870031588999}
   - {fileID: 5012553662640818401}
   - {fileID: 200000010}
+  - {fileID: 3913324999701225204}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &200000003
@@ -798,6 +799,57 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SpotOutline
   maxDistance: 2
+--- !u!1 &3652779560596091386
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3913324999701225204}
+  - component: {fileID: 4173787233693798214}
+  m_Layer: 0
+  m_Name: VR_Grip
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3913324999701225204
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3652779560596091386}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071068}
+  m_LocalPosition: {x: -0.43333337, y: 0, z: 0.9666667}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 200000002}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4173787233693798214
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3652779560596091386}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d741adaf19cf0e44abb6269f9b0451c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VRGripPoint
+  indexCurl: 1
+  fingersCurl: 1
+  thumbCurl: 1
+  lensOnPinkySide: 0
+  allowReverse: 1
+  spinRange: 180
+  slideRange: 0
 --- !u!1 &4654041730381290280
 GameObject:
   m_ObjectHideFlags: 0

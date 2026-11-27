@@ -51,19 +51,24 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause
     public Transform LeftHand => leftHand;
     public Transform RightHand => rightHand;
     public Transform RightAim => rightAim;
+    public Transform LeftAim => leftAim;
+    /// <summary>손바닥 조인트(주먹 구멍 중심, grip 아래) — 손에 든 아이템의 VRGripPoint가 여기에 맞춰짐.</summary>
+    public Transform RightPalm => rightPalm;
+    public Transform LeftPalm => leftPalm;
 
     private PlayerController playerController;
     private PlayerHidingController hiding;
     private PlayerInteractor interactor;
     private CharacterController characterController;
     private InventoryManager inventory;
-    private GameObject rightHandVisual;
+    private GameObject rightHandVisual, leftHandVisual;
+    private VRHandModel handModel;
     private VRHeldItemMount heldMount;
     private VRHandGrabber grabber;
     private Camera headCamera;
     private Transform headAnchor;
     private Transform trackingSpace;
-    private Transform leftHand, rightHand, rightAim;
+    private Transform leftHand, rightHand, rightAim, leftAim, rightPalm, leftPalm;
     private LineRenderer laser;
     private Behaviour mouseLook;
     private Behaviour rearview;
@@ -100,6 +105,8 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause
 
     private void UpdateHandVisuals()
     {
+        // 손 모델이 있으면 임시 블록은 안 씀
+        if (handModel != null && handModel.IsReady) return;
         // 오른손에 아이템을 들고 있으면 임시 블록 손은 숨김
         if (rightHandVisual == null) return;
         bool holding = (heldMount != null && heldMount.HoldingItem && !heldMount.ViewHidden) || (grabber != null && grabber.IsHoldingObject);
@@ -159,7 +166,10 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause
         leftHand = CreateHand("VR_LeftHand", "LeftHand", "devicePosition", "deviceRotation");
         rightHand = CreateHand("VR_RightHand", "RightHand", "devicePosition", "deviceRotation");
         rightAim = CreateHand("VR_RightAim", "RightHand", "pointerPosition", "pointerRotation");
-        AddHandVisual(leftHand);
+        leftAim = CreateHand("VR_LeftAim", "LeftHand", "pointerPosition", "pointerRotation");
+        rightPalm = VRHandModel.CreatePalmJoint(rightHand, "VR_RightPalm");
+        leftPalm = VRHandModel.CreatePalmJoint(leftHand, "VR_LeftPalm");
+        leftHandVisual = AddHandVisual(leftHand);
         rightHandVisual = AddHandVisual(rightHand);
         laser = CreateLaser(rightAim);
 
@@ -181,7 +191,7 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause
         // 손에 든 아이템(손전등 등)을 오른손에
         var mount = GetComponent<VRHeldItemMount>();
         if (mount == null) mount = gameObject.AddComponent<VRHeldItemMount>();
-        mount.Init(rightAim, headCamera);
+        mount.Init(rightPalm, rightAim, headCamera);
         heldMount = mount;
 
         // 오른손으로 월드 아이템 집기
@@ -191,6 +201,16 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause
         if (panel == null) panel = gameObject.AddComponent<VRLeftInventory>();
         grabber.Init(this, mount, panel);
         panel.Init(this, mount, grabber);
+
+        // 손 모델 (PolyOne) — 있으면 임시 블록 손 대신
+        handModel = GetComponent<VRHandModel>();
+        if (handModel == null) handModel = gameObject.AddComponent<VRHandModel>();
+        handModel.Init(this, leftHand, rightHand, leftPalm, rightPalm, mount, grabber);
+        if (handModel.IsReady)
+        {
+            leftHandVisual.SetActive(false);
+            rightHandVisual.SetActive(false);
+        }
 
         // 캠코더를 얼굴로 가져가면 시야 전체가 뷰파인더
         var viewfinder = GetComponent<VRCamcorderViewfinder>();
@@ -314,6 +334,13 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause
         trackingSpace.localPosition -= headInAnchor;
 
         recentered = true;
+
+        // 실제 컨트롤러의 손잡이(grip)→레이저(aim) 각도 — VRGripPoint.AssumedAimPitch(쥐는 곳 기울기 기준) 확인용
+        if (rightHand != null && rightAim != null)
+        {
+            Vector3 rel = (Quaternion.Inverse(rightHand.rotation) * rightAim.rotation).eulerAngles;
+            Debug.Log("[VR] grip→aim 상대 회전 (오른손): " + rel.ToString("F1") + " — 쥐는 곳 기울기 추정값 " + VRGripPoint.AssumedAimPitch + "°");
+        }
     }
 
     // ── 매 프레임 ────────────────────────────────────────
@@ -417,7 +444,7 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause
         var viewfinder = GetComponent<VRCamcorderViewfinder>();
         var uiPointer = GetComponent<VRUiPointer>();
         bool canAim = interactor != null && interactor.isActiveAndEnabled && (hiding == null || !hiding.isHiding)
-                      && (viewfinder == null || !viewfinder.IsFullscreen)
+                      && (viewfinder == null || !viewfinder.GazeAiming) // 캠코더를 눈에 댄 동안은 시선 가운데 조준점
                       && (uiPointer == null || !uiPointer.IsPointingUi);
         laser.enabled = canAim;
         if (!canAim) return;

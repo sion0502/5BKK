@@ -23,6 +23,14 @@ public class VRCamcorderViewfinder : MonoBehaviour
 
     public bool IsFullscreen { get; private set; }
 
+    /// <summary>전체 화면(나이트비전) 중 — 오른손 숨김, 조준(상호작용·집기)은 시선 가운데.</summary>
+    public bool GazeAiming { get; private set; }
+
+    private VRHandModel handModel;
+    private PlayerInteractor interactor;
+    private PlayerHidingController hiding;
+    private Image reticle;
+
     private VRPlayerRig rig;
     private VRHeldItemMount mount;
     private InventoryManager inventory;
@@ -46,6 +54,12 @@ public class VRCamcorderViewfinder : MonoBehaviour
         inventory = GetComponent<InventoryManager>();
         equipmentView = GetComponent<EquipmentViewController>();
         energy = GetComponent<CamcorderEnergyController>();
+        handModel = GetComponent<VRHandModel>();
+        interactor = GetComponent<PlayerInteractor>();
+        hiding = GetComponent<PlayerHidingController>();
+        var tone = GetComponent<VRNightVisionHandTone>();
+        if (tone == null) tone = gameObject.AddComponent<VRNightVisionHandTone>();
+        tone.Init(owner, this);
         BuildFade();
         BuildOsd();
     }
@@ -65,7 +79,33 @@ public class VRCamcorderViewfinder : MonoBehaviour
                 transition = StartCoroutine(Switch(false));
         }
 
-        if (IsFullscreen) UpdateOsd();
+        if (IsFullscreen)
+        {
+            UpdateGaze(screen);
+            UpdateOsd();
+        }
+    }
+
+    /// <summary>
+    /// 전체 화면(나이트비전) 동안은 항상 오른손·캠코더를 숨기고 상호작용 조준 = 시선 가운데(가운데 점)
+    /// — 사용자 결정(2026-11-28): 나이트비전으로 보는 동안 오른손은 없어야 함. 예전엔 화면을 눈에서 떼면(36cm) 손·레이저가 돌아왔음.
+    /// </summary>
+    private void UpdateGaze(Transform screen) => SetGaze(true);
+
+    private void SetGaze(bool gaze)
+    {
+        GazeAiming = gaze;
+        if (mount != null) mount.ViewHidden = gaze;
+        if (handModel != null) handModel.SetRightHandHidden(gaze);
+        Transform aim = gaze && rig.HeadCamera != null ? rig.HeadCamera.transform : rig.RightAim;
+        if (interactor != null) interactor.aimTransform = aim;
+        if (hiding != null) hiding.aimTransform = aim;
+        if (reticle != null)
+        {
+            reticle.enabled = gaze;
+            bool target = interactor != null && interactor.CurrentTarget != null;
+            reticle.color = target ? new Color(1f, 0.82f, 0.35f, 0.95f) : new Color(1f, 1f, 1f, 0.45f);
+        }
     }
 
     private CamcorderController GetHeldCamcorder(out Transform screen)
@@ -109,6 +149,7 @@ public class VRCamcorderViewfinder : MonoBehaviour
         savedCullingMask = eye.cullingMask;
         int ghostLayer = LayerMask.NameToLayer(camcorderOnlyLayerName);
         if (ghostLayer >= 0) eye.cullingMask |= 1 << ghostLayer;
+        // 손·손목 띠·손에 든 것은 계속 보임 — 나이트비전 노출에 하얗게 타지 않게 VRNightVisionHandTone이 그리는 동안만 어둡게
 
         var eyeData = eye.GetUniversalAdditionalCameraData();
         if (eyeData != null)
@@ -123,8 +164,8 @@ public class VRCamcorderViewfinder : MonoBehaviour
         if (osdRoot != null) osdRoot.SetActive(true);
         EnsureOsdContent(GetHeldCamcorder(out _));
         CamcorderController.VRFullscreen = true;
-        if (mount != null) mount.ViewHidden = true;
         IsFullscreen = true;
+        SetGaze(true); // 화면을 눈에 대서 들어왔으므로
     }
 
     private void ExitFullscreen()
@@ -135,7 +176,7 @@ public class VRCamcorderViewfinder : MonoBehaviour
         if (eyeData != null) eyeData.volumeLayerMask = savedVolumeMask;
 
         CamcorderController.VRFullscreen = false;
-        if (mount != null) mount.ViewHidden = false;
+        SetGaze(false);
         if (osdRoot != null) osdRoot.SetActive(false);
         IsFullscreen = false;
     }
@@ -249,6 +290,11 @@ public class VRCamcorderViewfinder : MonoBehaviour
 
         // [HD]/AUTO/F2.4 — 플레이 캠코더·컷씬과 같은 클래스
         new CamcorderViewfinderDetails(lcd, null, 20f, 60f);
+
+        // 가운데 조준점 (눈에 댄 동안 상호작용·집기 조준 — 대상이 있으면 금빛)
+        reticle = MakeImage("Reticle", lcd, new Color(1f, 1f, 1f, 0.45f));
+        reticle.sprite = MakeDotSprite();
+        Anchor(reticle.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(9f, 9f));
     }
 
     private void UpdateOsd()
@@ -265,6 +311,24 @@ public class VRCamcorderViewfinder : MonoBehaviour
             batteryImage.sprite = osdSource.GetBatterySprite(level);
             batteryImage.enabled = batteryImage.sprite != null && (level > 1 || Mathf.Repeat(Time.unscaledTime, 0.8f) < 0.5f);
         }
+    }
+
+    private static Sprite dotSprite;
+
+    private static Sprite MakeDotSprite()
+    {
+        if (dotSprite != null) return dotSprite;
+        const int size = 32;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(size * 0.5f, size * 0.5f));
+            tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(size * 0.5f - 1f - d)));
+        }
+        tex.Apply();
+        dotSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        return dotSprite;
     }
 
     private static void Stretch(RectTransform rt)

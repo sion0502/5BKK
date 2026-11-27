@@ -140,7 +140,8 @@ public class VRInteractionLabel : MonoBehaviour, IVRKeepEnabledDuringPause
     private void Place()
     {
         Transform head = rig.HeadCamera.transform;
-        Transform aim = rig.RightAim;
+        // 조준 = PlayerInteractor가 쓰는 것(평소 오른손, 캠코더를 눈에 댄 전체 화면에선 시선)
+        Transform aim = interactor != null && interactor.aimTransform != null ? interactor.aimTransform : rig.RightAim;
         float scale = Mathf.Abs(rig.TrackingSpace.lossyScale.y);
 
         float hitDistance = interactor != null && interactor.CurrentHitCollider != null

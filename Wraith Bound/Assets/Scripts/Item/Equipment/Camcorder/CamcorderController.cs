@@ -222,6 +222,12 @@ public class CamcorderController : MonoBehaviour
     public static bool HandheldMode;
 
     /// <summary>
+    /// VR 손에 든 렌즈 기준(설정하면 itemViewAnchor 대신) — 모델은 손아귀에 맞춰 기울어지므로 렌즈는 레이저(aim) 방향을 찍게.
+    /// VRHeldItemMount가 설정.
+    /// </summary>
+    public static Transform HandheldLensPose;
+
+    /// <summary>
     /// VR: 캠코더를 얼굴로 가져가 시야 전체가 뷰파인더가 된 상태 — 렌즈는 다시 눈(머리) 위치·방향을 따라감
     /// (IR 조명·캠코더 전용 귀신 판정이 보는 방향과 맞게). VRCamcorderViewfinder가 켬.
     /// </summary>
@@ -1106,7 +1112,8 @@ public class CamcorderController : MonoBehaviour
     {
         if (lensCamera == null || eyeCamera == null) return;
 
-        Transform lensPose = HandheldMode && !VRFullscreen && itemViewAnchor != null ? itemViewAnchor : eyeCamera.transform;
+        Transform handPose = HandheldLensPose != null ? HandheldLensPose : itemViewAnchor;
+        Transform lensPose = HandheldMode && !VRFullscreen && handPose != null ? handPose : eyeCamera.transform;
         lensCamera.CopyFrom(eyeCamera);
         lensCamera.transform.SetPositionAndRotation(lensPose.position, lensPose.rotation);
         // VR 눈 카메라를 복사하면 렌즈도 헤드셋으로 그리려 함 — 렌즈는 RT에만

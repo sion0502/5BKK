@@ -21,6 +21,7 @@ public static class GameInput
 
     static InputActionMap xrMap;
     static InputAction xrMove, xrRun, xrCrouch, xrInteract, xrUse, xrAlt, xrReload, xrCamcorder, xrScroll, xrMenu, xrLeftGrip, xrGripValue;
+    static InputAction[] xrHandGrip, xrHandTrigger, xrHandTriggerTouch, xrHandThumbTouch;
 
     static int scrollFrame = -1;
     static int scrollStep;
@@ -60,7 +61,36 @@ public static class GameInput
         xrMenu = Add("Menu", InputActionType.Button, "<XRController>{LeftHand}/{MenuButton}");
         xrLeftGrip = Add("LeftGrip", InputActionType.Button, "<XRController>{LeftHand}/{GripButton}");
         xrGripValue = Add("GripValue", InputActionType.Value, "<XRController>{RightHand}/{Grip}", "Axis");
+        xrHandGrip = new InputAction[2];
+        xrHandTrigger = new InputAction[2];
+        xrHandTriggerTouch = new InputAction[2];
+        xrHandThumbTouch = new InputAction[2];
+        for (int i = 0; i < 2; i++)
+        {
+            string hand = i == 0 ? "{LeftHand}" : "{RightHand}";
+            xrHandGrip[i] = Add("HandGrip" + i, InputActionType.Value, "<XRController>" + hand + "/{Grip}", "Axis");
+            xrHandTrigger[i] = Add("HandTrigger" + i, InputActionType.Value, "<XRController>" + hand + "/{Trigger}", "Axis");
+            xrHandTriggerTouch[i] = Add("HandTriggerTouch" + i, InputActionType.Button, "<XRController>" + hand + "/triggerTouched");
+            // 엄지: 스틱·버튼·엄지 받침 중 하나라도 닿아 있으면
+            var thumb = xrMap.AddAction("HandThumbTouch" + i, InputActionType.Button);
+            thumb.AddBinding("<XRController>" + hand + "/thumbstickTouched");
+            thumb.AddBinding("<XRController>" + hand + "/primaryTouched");
+            thumb.AddBinding("<XRController>" + hand + "/secondaryTouched");
+            thumb.AddBinding("<XRController>" + hand + "/thumbrestTouched");
+            xrHandThumbTouch[i] = thumb;
+        }
         xrMap.Enable();
+    }
+
+    /// <summary>VR 손 모양용 원시 값 (left: 왼손). 입력 소비·막기와 무관.</summary>
+    public static void ReadHandPose(bool left, out float grip, out float trigger, out bool triggerTouched, out bool thumbTouched)
+    {
+        Ensure();
+        int i = left ? 0 : 1;
+        grip = xrHandGrip[i].ReadValue<float>();
+        trigger = xrHandTrigger[i].ReadValue<float>();
+        triggerTouched = xrHandTriggerTouch[i].IsPressed() || trigger > 0.05f;
+        thumbTouched = xrHandThumbTouch[i].IsPressed();
     }
 
     static InputAction Add(string name, InputActionType type, string binding, string expectedControlType = null)
