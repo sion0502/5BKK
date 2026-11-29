@@ -19,14 +19,10 @@ using UnityEngine.InputSystem.XR;
 /// - 마우스 시점·Space 뒤돌아보기·직교 손 아이템 카메라는 끔
 /// </summary>
 [DefaultExecutionOrder(1000)]
-public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause
+public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause, IVRRig
 {
     [Header("회전")]
-    [Tooltip("켜면 45°씩 끊어서, 끄면 부드럽게 회전")]
-    [SerializeField] private bool snapTurn = false;
-    [SerializeField] private float snapTurnDegrees = 45f;
-    [Tooltip("부드러운 회전 속도 (°/초, 스틱 끝까지 밀었을 때)")]
-    [SerializeField] private float smoothTurnSpeed = 120f;
+    // 회전 방식·각도·속도는 설정(GameSettings.SnapTurn / SnapTurnAngle / SmoothTurnSpeed, 설정 > VR 탭)에서 매 프레임 읽음
     [SerializeField] private float smoothTurnDeadZone = 0.25f;
 
     [Header("방 걷기")]
@@ -45,6 +41,12 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause
     [SerializeField] private Color laserTarget = new Color(1f, 0.85f, 0.45f, 0.75f);
 
     public bool IsActive { get; private set; }
+
+    /// <summary>지금 VR로 전환된 플레이어 리그 (없으면 null) — 설정의 '정면 다시 맞추기'·메뉴 리그 넘겨주기에 씀.</summary>
+    public static VRPlayerRig Current { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => Current = null;
     public Transform HeadAnchor => headAnchor;
     public Transform TrackingSpace => trackingSpace;
     public Camera HeadCamera => headCamera;
@@ -75,6 +77,7 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause
     private Camera itemViewCamera;
     private readonly Collider[] overlapBuffer = new Collider[8];
 
+    private VRComfortVignette vignette;
     private float trackedSince = -1f;
     private bool recentered;
 
@@ -245,10 +248,16 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause
         // 상호작용은 손 닿는 거리까지만 (손 레이저로 5m 밖까지 다 되던 것)
         PlayerInteractor.VRReach = vrInteractionReach * Mathf.Abs(transform.lossyScale.y);
 
+        // 이동·회전 중 시야 가장자리를 어둡게 (멀미 방지, 설정 > VR > 시야 좁힘)
+        vignette = GetComponent<VRComfortVignette>();
+        if (vignette == null) vignette = gameObject.AddComponent<VRComfortVignette>();
+        vignette.Init(this);
+
         // 손이 눈 가까이 오므로 근평면을 당김
         headCamera.nearClipPlane = Mathf.Min(headCamera.nearClipPlane, 0.02f);
 
         IsActive = true;
+        Current = this;
         Debug.Log("[VR] 플레이어를 VR 모드로 전환: " + name);
     }
 
@@ -357,17 +366,21 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause
     {
         if (!recentered || !IsFreeMoving()) return;
 
-        if (snapTurn)
+        if (GameSettings.SnapTurn)
         {
             int turn = GameInput.TurnStep;
-            if (turn != 0) transform.Rotate(0f, turn * snapTurnDegrees, 0f, Space.World);
+            if (turn != 0)
+            {
+                transform.Rotate(0f, turn * GameSettings.SnapTurnAngle, 0f, Space.World);
+                if (vignette != null) vignette.NotifySnapTurn();
+            }
             return;
         }
 
         float x = GameInput.TurnAxis;
         if (Mathf.Abs(x) < smoothTurnDeadZone) return;
         float k = (Mathf.Abs(x) - smoothTurnDeadZone) / (1f - smoothTurnDeadZone);
-        transform.Rotate(0f, Mathf.Sign(x) * k * smoothTurnSpeed * Time.deltaTime, 0f, Space.World);
+        transform.Rotate(0f, Mathf.Sign(x) * k * GameSettings.SmoothTurnSpeed * Time.deltaTime, 0f, Space.World);
     }
 
     private void FollowHeadYaw()
@@ -473,6 +486,7 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause
     private void OnDestroy()
     {
         if (IsActive) PlayerInteractor.VRReach = 0f;
+        if (Current == this) Current = null;
     }
 
     private static Vector3 Flat(Vector3 v)

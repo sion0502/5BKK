@@ -35,6 +35,7 @@ public class PauseMenuController : MonoBehaviour
     private RectTransform mainRoot;
     private RectTransform settingsRoot;
     private SettingsPanelUI settingsPanelUI;
+    private TextMeshProUGUI resumeHint;
     private Volume pauseBlurVolume;
     private Coroutine blurFadeCoroutine;
     private bool isPaused;
@@ -107,6 +108,7 @@ public class PauseMenuController : MonoBehaviour
         Time.timeScale = 0f;
         EnsurePlayerCameraPostProcessing();
         SetGameplayEnabled(false);
+        if (resumeHint != null) resumeHint.text = VRSession.IsOn ? "메뉴 버튼   계속하기" : "ESC   계속하기";
         SetPauseVisible(true);
         FadeBlur(1f);
         Cursor.lockState = CursorLockMode.None;
@@ -548,8 +550,9 @@ public class PauseMenuController : MonoBehaviour
         MenuUIUtility.CreateHeader(mainRoot, "일시정지", menuFont, new Vector2(0f, startY + 110f), buttonWidth + 220f);
         MenuUIUtility.CreateDivider(mainRoot, new Vector2(0f, lastY - 70f), buttonWidth + 220f);
         TextMeshProUGUI hint = MenuUIUtility.CreateLabel(mainRoot, "ESC   계속하기", menuFont, new Vector2(0f, lastY - 105f),
-            new Vector2(400f, 36f), 20f, TextAlignmentOptions.Center, MenuSkin.TextDim);
+            new Vector2(500f, 36f), 20f, TextAlignmentOptions.Center, MenuSkin.TextDim);
         hint.characterSpacing = 4f;
+        resumeHint = hint;
         for (int i = 0; i < buttons.Count; i++)
         {
             AddHoverSound(MenuUIUtility.CreateMenuButton(
@@ -570,7 +573,7 @@ public class PauseMenuController : MonoBehaviour
         settingsRoot.offsetMin = Vector2.zero;
         settingsRoot.offsetMax = Vector2.zero;
         settingsPanelUI = SettingsPanelUI.Build(settingsRoot, menuFont,
-            new Vector2(buttonWidth * 0.7f, buttonHeight * 0.85f), CloseSettings);
+            new Vector2(buttonWidth * 0.7f, buttonHeight * 0.85f), CloseSettings, inGame: true);
         settingsObject.SetActive(false);
     }
 

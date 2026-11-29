@@ -54,7 +54,7 @@ public class MenuMusic : MonoBehaviour
         source.playOnAwake = false;
         source.spatialBlend = 0f;
         source.ignoreListenerVolume = true; // 환경음 설정과 분리 — 배경음 설정만 따름
-        source.volume = volume * GameSettings.BgmVolume;
+        source.volume = volume * GameSettings.BgmOutput;
         StartCoroutine(PlayLoopRoutine());
     }
 
@@ -67,7 +67,7 @@ public class MenuMusic : MonoBehaviour
             {
                 if (!stopping)
                 {
-                    source.volume = volume * GameSettings.BgmVolume; // 설정 변경 즉시 반영
+                    source.volume = volume * GameSettings.BgmOutput; // 설정 변경 즉시 반영
                 }
 
                 yield return null;

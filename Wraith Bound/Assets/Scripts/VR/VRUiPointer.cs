@@ -20,7 +20,7 @@ public class VRUiPointer : MonoBehaviour, IVRKeepEnabledDuringPause
 
     public bool IsPointingUi { get; private set; }
 
-    private VRPlayerRig rig;
+    private IVRRig rig;
     private VRUiBridge bridge;
     private Camera pointerCamera;
     private LineRenderer laser;
@@ -32,7 +32,7 @@ public class VRUiPointer : MonoBehaviour, IVRKeepEnabledDuringPause
 
     public Camera PointerCamera => pointerCamera;
 
-    public void Init(VRPlayerRig owner, VRUiBridge uiBridge)
+    public void Init(IVRRig owner, VRUiBridge uiBridge)
     {
         rig = owner;
         bridge = uiBridge;

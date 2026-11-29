@@ -20,6 +20,11 @@ using UnityEngine.UI;
 ///    가운데부터 열리며 플레이어 눈 시점의 허브가 보이고 확인 없이 바로 플레이 (EdgeFadeOverlay)
 ///  - 새로운 게임: 확인 후 진행 기록을 지우고 그 자리에서 인트로 컷씬 재생
 ///  - 인트로 씬이 빌드에 없으면 예전처럼 허브 배경 메뉴(Returning)
+///
+/// [플레이 방식 선택] (2026-11-29) 실행 후 처음 메뉴가 뜰 때 '일반 / VR' 선택 화면(PlayModeSelectUI)을 먼저 띄움
+///  - VR을 고르면 VRSession이 헤드셋을 켜고 VRMenuRig가 메뉴를 헤드셋 눈앞 판으로 보여 줌 (레이저+트리거로 누름)
+///  - '다음부터 묻지 않기'면 저장된 방식으로 바로 (VR인데 헤드셋이 없으면 선택 화면을 다시 띄움)
+///  - 게임에서 메인 메뉴로 돌아오면 다시 묻지 않음 (한 번 실행에 한 번)
 /// </summary>
 public class MainMenuController : MonoBehaviour
 {
@@ -87,6 +92,16 @@ public class MainMenuController : MonoBehaviour
     private Button dialogYesButton;
     private Button dialogNoButton;
     private SettingsPanelUI settingsPanelUI;
+    private PlayModeSelectUI playModeSelect;
+    private bool choosingPlayMode;
+    private TextMeshProUGUI titleText;
+    private Image titleDivider;
+
+    /// <summary>이번 실행에서 플레이 방식을 이미 정했는지 (게임 → 메인 메뉴로 돌아오면 다시 묻지 않음).</summary>
+    private static bool playModeDecided;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => playModeDecided = false;
     private readonly Dictionary<CanvasGroup, Coroutine> fadeRoutines = new Dictionary<CanvasGroup, Coroutine>();
 
     private bool isReady;
@@ -130,6 +145,7 @@ public class MainMenuController : MonoBehaviour
         BuildMenuUI();
         SetGroupVisible(menuCanvasGroup, true);
         menuCanvasGroup.interactable = false; // 배경 준비가 끝나면 켬
+        BeginPlayModeDecision();
 
         startupBlack = CutsceneBlackScreen.CreateRuntime(canvasSortOrder + 100, 1f);
 
@@ -148,7 +164,8 @@ public class MainMenuController : MonoBehaviour
             return;
         }
 
-        if (panelOpen && Input.GetKeyDown(KeyCode.Escape))
+        // ESC 또는 VR 왼손 메뉴 버튼
+        if (panelOpen && GameInput.PausePressed(KeyCode.Escape))
         {
             ClosePanels();
         }
@@ -163,8 +180,9 @@ public class MainMenuController : MonoBehaviour
 
         // 기준 자세 위에 아주 느린 흔들림을 얹음 (이동 중에도 계속 얹어서 끊김 없음)
         float t = Time.unscaledTime;
-        Vector3 offset = new Vector3(Mathf.Sin(t * 0.31f) * 0.05f, Mathf.Sin(t * 0.23f + 1f) * 0.03f, 0f) * idleSway;
-        Quaternion wobble = Quaternion.Euler(Mathf.Sin(t * 0.27f) * 0.5f * idleSway, Mathf.Sin(t * 0.19f + 2f) * 0.8f * idleSway, 0f);
+        float sway = VRSession.IsOn ? 0f : idleSway; // VR에선 머리가 직접 움직이므로 손떨림 흔들림은 멀미만 남 — 끔
+        Vector3 offset = new Vector3(Mathf.Sin(t * 0.31f) * 0.05f, Mathf.Sin(t * 0.23f + 1f) * 0.03f, 0f) * sway;
+        Quaternion wobble = Quaternion.Euler(Mathf.Sin(t * 0.27f) * 0.5f * sway, Mathf.Sin(t * 0.19f + 2f) * 0.8f * sway, 0f);
         viewCamera.transform.SetPositionAndRotation(basePosition + baseRotation * offset, baseRotation * wobble);
     }
 
@@ -300,7 +318,88 @@ public class MainMenuController : MonoBehaviour
 
     private bool CanAcceptInput()
     {
-        return isReady && !isTransitioning && !isGameplayStarted;
+        return isReady && !isTransitioning && !isGameplayStarted && !choosingPlayMode;
+    }
+
+    // ───────────────────────── 플레이 방식 (일반 / VR) ─────────────────────────
+
+    private void BeginPlayModeDecision()
+    {
+        if (playModeDecided || VRSession.IsOn)
+        {
+            playModeDecided = true;
+            return;
+        }
+
+        if (GameSettings.AskPlayModeOnStart)
+        {
+            ShowPlayModeSelect("");
+            return;
+        }
+
+        if (GameSettings.PlayMode == PlayMode.VR)
+        {
+            // 묻지 않기 + VR: 바로 켜 보고, 헤드셋이 없으면 선택 화면
+            ShowPlayModeSelect("헤드셋에 연결하는 중…");
+            playModeSelect.SetBusy(true);
+            VRSession.Begin(ok =>
+            {
+                playModeSelect.SetBusy(false);
+                if (ok) FinishPlayModeDecision();
+                else playModeSelect.SetStatus(VRSession.LastError, true);
+            });
+            return;
+        }
+
+        playModeDecided = true;
+    }
+
+    private void ShowPlayModeSelect(string status)
+    {
+        choosingPlayMode = true;
+        if (!string.IsNullOrEmpty(status)) playModeSelect.SetStatus(status);
+        SetGroupVisible(mainButtonsGroup, false);
+        SetTitleVisible(false);
+        SetGroupVisible(playModeSelect.Group, true);
+    }
+
+    private void OnPlayModeChosen(PlayMode mode, bool remember)
+    {
+        GameSettings.AskPlayModeOnStart = !remember;
+
+        if (mode == PlayMode.Desktop)
+        {
+            VRSession.End();
+            GameSettings.PlayMode = PlayMode.Desktop;
+            GameSettings.Save();
+            FinishPlayModeDecision();
+            return;
+        }
+
+        playModeSelect.SetBusy(true);
+        playModeSelect.SetStatus("헤드셋에 연결하는 중…");
+        VRSession.Begin(ok =>
+        {
+            playModeSelect.SetBusy(false);
+            if (!ok)
+            {
+                playModeSelect.SetStatus(VRSession.LastError, true);
+                return;
+            }
+
+            GameSettings.PlayMode = PlayMode.VR;
+            GameSettings.Save();
+            FinishPlayModeDecision();
+        });
+    }
+
+    private void FinishPlayModeDecision()
+    {
+        playModeDecided = true;
+        choosingPlayMode = false;
+        FadeGroup(playModeSelect.Group, 0f, menuFadeDuration * 0.6f);
+        FadeGroup(mainButtonsGroup, 1f, menuFadeDuration);
+        SetTitleVisible(true);
     }
 
     // ───────────────────────── 첫 플레이: 인트로 배경 ─────────────────────────
@@ -929,6 +1028,7 @@ public class MainMenuController : MonoBehaviour
     {
         panelOpen = true;
         FadeGroup(mainButtonsGroup, 0f, menuFadeDuration);
+        SetTitleVisible(panel != settingsGroup); // 탭 설정 패널은 키가 커서 제목과 겹침
         if (panel != settingsGroup)
         {
             SetGroupVisible(settingsGroup, false);
@@ -949,7 +1049,14 @@ public class MainMenuController : MonoBehaviour
         FadeGroup(settingsGroup, 0f, menuFadeDuration * 0.6f);
         FadeGroup(dialogGroup, 0f, menuFadeDuration * 0.6f);
         FadeGroup(mainButtonsGroup, 1f, menuFadeDuration);
+        SetTitleVisible(true);
         MoveCameraTo(MainMenuViews.Id.Home);
+    }
+
+    private void SetTitleVisible(bool visible)
+    {
+        if (titleText != null) titleText.gameObject.SetActive(visible);
+        if (titleDivider != null) titleDivider.gameObject.SetActive(visible);
     }
 
     private void ShowDialog(string message, string yesLabel, UnityEngine.Events.UnityAction onYes,
@@ -1046,7 +1153,7 @@ public class MainMenuController : MonoBehaviour
 
         RectTransform canvasRect = menuCanvas.GetComponent<RectTransform>();
 
-        MenuUIUtility.CreateTitle(
+        titleText = MenuUIUtility.CreateTitle(
             canvasRect,
             "鬼行",
             resolvedTitleFont,
@@ -1055,15 +1162,17 @@ public class MainMenuController : MonoBehaviour
             new Color(0.85f, 0.12f, 0.12f, 1f));
 
         // 제목 아래 장식 구분선
-        MenuUIUtility.CreateDivider(canvasRect, new Vector2(0f, -292f), 560f, new Vector2(0.5f, 1f));
+        titleDivider = MenuUIUtility.CreateDivider(canvasRect, new Vector2(0f, -292f), 560f, new Vector2(0.5f, 1f));
 
         BuildMainButtons(canvasRect, menuFont);
         BuildSettingsPanel(canvasRect, menuFont);
         BuildDialog(canvasRect, menuFont);
+        playModeSelect = PlayModeSelectUI.Build(canvasRect, menuFont, OnPlayModeChosen);
 
         SetGroupVisible(mainButtonsGroup, true);
         SetGroupVisible(settingsGroup, false);
         SetGroupVisible(dialogGroup, false);
+        SetGroupVisible(playModeSelect.Group, false);
     }
 
     private void BuildMainButtons(RectTransform canvasRect, TMP_FontAsset menuFont)
