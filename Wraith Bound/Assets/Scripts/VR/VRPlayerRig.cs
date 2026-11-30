@@ -42,6 +42,15 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause, IVRRig
 
     public bool IsActive { get; private set; }
 
+    /// <summary>
+    /// 지금 헤드셋 화면을 이 리그가 맡고 있는지 — VR로 바뀌었고 플레이어 카메라가 켜져 있음.
+    /// 컷씬(CutscenePlayerHandoff 등)이 플레이어 카메라를 끄면 false → VRMenuRig가 컷씬 카메라를 머리 추적으로 넘겨받고,
+    /// 화면 UI 변환(VRUiBridge)·UI 레이저(VRUiPointer)도 그쪽으로 넘어감.
+    /// </summary>
+    public bool IsPresenting => IsActive && isActiveAndEnabled && headCamera != null && headCamera.enabled;
+
+    bool IVRRig.IsActive => IsPresenting;
+
     /// <summary>지금 VR로 전환된 플레이어 리그 (없으면 null) — 설정의 '정면 다시 맞추기'·메뉴 리그 넘겨주기에 씀.</summary>
     public static VRPlayerRig Current { get; private set; }
 

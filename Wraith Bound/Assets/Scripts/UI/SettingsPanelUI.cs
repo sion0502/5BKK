@@ -334,7 +334,7 @@ public sealed class SettingsPanelUI
 
     private static void RecenterVR()
     {
-        if (VRPlayerRig.Current != null && VRPlayerRig.Current.IsActive) VRPlayerRig.Current.Recenter();
+        if (VRPlayerRig.Current != null && VRPlayerRig.Current.IsPresenting) VRPlayerRig.Current.Recenter();
         else if (VRMenuRig.Instance != null) VRMenuRig.Instance.Recenter();
     }
 

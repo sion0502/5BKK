@@ -103,7 +103,13 @@ public class VRUiBridge : MonoBehaviour, IVRKeepEnabledDuringPause
 
     private void Update()
     {
-        if (rig == null || !rig.IsActive) return;
+        if (rig == null || !rig.IsActive)
+        {
+            // 이 리그가 화면을 내려놓음(컷씬이 플레이어 카메라를 끔 등) — 다른 리그의 변환기가 잡을 수 있게 되돌림
+            if (entries.Count > 0) ReleaseAll();
+            return;
+        }
+
         if (Time.unscaledTime >= nextScan)
         {
             nextScan = Time.unscaledTime + scanInterval;
@@ -302,6 +308,12 @@ public class VRUiBridge : MonoBehaviour, IVRKeepEnabledDuringPause
         hiddenDimmers.Clear();
         panelInitialized = false;
         following = false;
+    }
+
+    private void OnDisable()
+    {
+        // 꺼질 때(메인 메뉴가 허브 배경의 플레이어 스크립트를 전부 끔 등) 바꿔 둔 캔버스를 쥔 채로 두지 않음
+        if (entries.Count > 0) ReleaseAll();
     }
 
     private void OnDestroy()

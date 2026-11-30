@@ -140,10 +140,11 @@ public class VRMenuRig : MonoBehaviour, IVRRig
 
     private void LateUpdate()
     {
-        bool playerHasIt = VRPlayerRig.Current != null && VRPlayerRig.Current.IsActive && VRPlayerRig.Current.isActiveAndEnabled;
+        // 플레이어 카메라가 켜져 있을 때만 플레이어 리그에 맡김 — 컷씬이 플레이어 카메라를 끄면 여기서 컷씬 카메라를 따라감
+        bool playerHasIt = VRPlayerRig.Current != null && VRPlayerRig.Current.IsPresenting;
         if (!VRSession.IsOn || playerHasIt)
         {
-            if (IsActive) StandDown(restoreFollowed: false); // 플레이어 리그가 그 씬의 카메라를 맡음 — 되켜지 않음
+            if (IsActive) StandDown(restoreFollowed: false);
             return;
         }
 
@@ -192,6 +193,7 @@ public class VRMenuRig : MonoBehaviour, IVRRig
 
     private void Follow(Camera cam)
     {
+        ReturnFollowed(force: false);
         followed = cam;
         followed.enabled = false;
 
@@ -220,13 +222,26 @@ public class VRMenuRig : MonoBehaviour, IVRRig
     private void StandDown(bool restoreFollowed)
     {
         if (bridge != null) bridge.ReleaseAll();
-        if (restoreFollowed && followed != null) followed.enabled = true;
+        ReturnFollowed(force: restoreFollowed);
         followed = null;
         if (headCamera != null) headCamera.enabled = false;
         if (idleLaser != null) idleLaser.enabled = false;
         IsActive = false;
         recentered = false;
         trackedSince = -1f;
+    }
+
+    /// <summary>
+    /// 꺼 뒀던 카메라를 놓아줄 때 Camera.enabled를 되돌릴지.
+    ///  · force(VR 끔): 항상 되켬
+    ///  · 아니면 그 오브젝트가 이미 꺼져(SetActive(false)) 있을 때만 — 스크립트가 오브젝트째 끈 것이니 우리가 끈 enabled만 원래대로
+    ///    (안 하면 다음 컷씬에서 오브젝트를 다시 켜도 카메라가 꺼진 채라 화면이 안 나옴)
+    ///  · 오브젝트가 켜져 있으면 그대로 둠 — 스크립트가 enabled로 끈 것일 수 있고, 되켜면 플레이어 화면 위에 덮어 그림
+    /// </summary>
+    private void ReturnFollowed(bool force)
+    {
+        if (followed == null) return;
+        if (force || !followed.gameObject.activeInHierarchy) followed.enabled = true;
     }
 
     private void TryRecenter()

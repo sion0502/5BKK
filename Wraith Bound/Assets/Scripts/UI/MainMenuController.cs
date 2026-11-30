@@ -605,6 +605,15 @@ public class MainMenuController : MonoBehaviour
     /// <summary>현재 기준 자세에서 목표까지 위로 살짝 솟았다 내려앉는 곡선으로 이동.</summary>
     private IEnumerator MoveCameraRoutine(Pose target)
     {
+        if (VRSession.IsOn)
+        {
+            // VR: 몇 초짜리 곡선 비행은 내 몸이 안 움직이는데 시야만 날아가서 멀미가 심함 — 순간 이동(끊어서 회전과 같은 방식)
+            basePosition = target.position;
+            baseRotation = target.rotation;
+            moveRoutine = null;
+            yield break;
+        }
+
         Vector3 startPosition = basePosition;
         Quaternion startRotation = baseRotation;
         float distance = Vector3.Distance(startPosition, target.position);
