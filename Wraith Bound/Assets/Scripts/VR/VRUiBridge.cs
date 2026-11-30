@@ -33,6 +33,8 @@ public class VRUiBridge : MonoBehaviour, IVRKeepEnabledDuringPause
     [Header("시야 전체")]
     [SerializeField] private float fullscreenDistance = 1f;
     [SerializeField] private float fullscreenHorizontalFov = 130f;
+    [Tooltip("컷씬 캠코더 화면(CutsceneCamcorderOverlay) 가로 시야(°) — 130°로 펼치면 REC·[HD]·배터리 같은 가장자리 표시가 헤드셋 시야(약 90°) 밖이라 가운데 꺾쇠만 보였음. 플레이 중 VR 뷰파인더 OSD(76°)와 맞춤")]
+    [SerializeField] private float camcorderOverlayHorizontalFov = 76f;
 
     [SerializeField] private float scanInterval = 0.25f;
 
@@ -51,6 +53,7 @@ public class VRUiBridge : MonoBehaviour, IVRKeepEnabledDuringPause
         public Canvas canvas;
         public Kind kind;
         public Vector2 size;
+        public float fullscreenFov;
     }
 
     private readonly Dictionary<Canvas, Entry> entries = new();
@@ -132,6 +135,8 @@ public class VRUiBridge : MonoBehaviour, IVRKeepEnabledDuringPause
             {
                 if (canvas.renderMode != RenderMode.ScreenSpaceOverlay) continue;
                 entry = new Entry { canvas = canvas, kind = Classify(canvas) };
+                entry.fullscreenFov = canvas.GetComponent<CutsceneCamcorderOverlay>() != null
+                    ? camcorderOverlayHorizontalFov : fullscreenHorizontalFov;
                 entries[canvas] = entry;
                 Convert(entry);
             }
@@ -257,7 +262,7 @@ public class VRUiBridge : MonoBehaviour, IVRKeepEnabledDuringPause
         {
             rot = head.rotation;
             distance = fullscreenDistance;
-            fov = fullscreenHorizontalFov;
+            fov = entry.fullscreenFov > 1f ? entry.fullscreenFov : fullscreenHorizontalFov;
         }
         else
         {

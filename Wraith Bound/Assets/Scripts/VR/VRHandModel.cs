@@ -31,7 +31,7 @@ public class VRHandModel : MonoBehaviour, IVRKeepEnabledDuringPause
     [SerializeField] private bool wrapToSurface = true;
     [SerializeField] private string handLayerName = "PickupItem";
 
-    private VRPlayerRig rig;
+    private IVRRig rig; // 게임 중 VRPlayerRig, 플레이어 없는 메뉴·인트로에선 VRMenuRig (2026-11-30)
     private VRHeldItemMount heldMount;
     private VRHandGrabber grabber;
     private Transform leftGrip, rightGrip;
@@ -65,7 +65,7 @@ public class VRHandModel : MonoBehaviour, IVRKeepEnabledDuringPause
         return t;
     }
 
-    public void Init(VRPlayerRig owner, Transform leftGripPose, Transform rightGripPose, Transform leftPalmJoint, Transform rightPalmJoint,
+    public void Init(IVRRig owner, Transform leftGripPose, Transform rightGripPose, Transform leftPalmJoint, Transform rightPalmJoint,
                      VRHeldItemMount mount, VRHandGrabber handGrabber)
     {
         rig = owner;
@@ -126,7 +126,10 @@ public class VRHandModel : MonoBehaviour, IVRKeepEnabledDuringPause
 
     private void LateUpdate()
     {
-        if (rig == null || !rig.IsActive) return;
+        // 리그가 화면을 맡지 않을 때(컷씬이 플레이어 카메라를 끔·메뉴 리그가 내려놓음)는 손 숨김
+        bool active = rig != null && rig.IsActive;
+        if (instance != null && instance.activeSelf != active) instance.SetActive(active);
+        if (!active) return;
         ApplyPalmOffsets(); // 인스펙터 조절 바로 반영
         if (poser == null) return;
 

@@ -33,6 +33,7 @@ public class VRMenuRig : MonoBehaviour, IVRRig
     private LineRenderer idleLaser;
     private VRUiBridge bridge;
     private VRUiPointer pointer;
+    private VRHandModel hands;
     private Camera followed;
     private bool recentered;
     private float trackedSince = -1f;
@@ -81,8 +82,16 @@ public class VRMenuRig : MonoBehaviour, IVRRig
         rightHand = CreateTracked("VR_RightHand", "RightHand", "devicePosition", "deviceRotation");
         leftHand = CreateTracked("VR_LeftHand", "LeftHand", "devicePosition", "deviceRotation");
         rightAim = CreateTracked("VR_RightAim", "RightHand", "pointerPosition", "pointerRotation");
-        AddControllerBlock(rightHand);
-        AddControllerBlock(leftHand);
+        // 손 모델 (게임 중과 같은 VRHands — 2026-11-30, 예전엔 인트로·메뉴에서 상자 모양). 손 에셋이 없는 PC면 예전 상자
+        Transform leftPalm = VRHandModel.CreatePalmJoint(leftHand, "VR_LeftPalm");
+        Transform rightPalm = VRHandModel.CreatePalmJoint(rightHand, "VR_RightPalm");
+        hands = gameObject.AddComponent<VRHandModel>();
+        hands.Init(this, leftHand, rightHand, leftPalm, rightPalm, null, null);
+        if (!hands.IsReady)
+        {
+            AddControllerBlock(rightHand);
+            AddControllerBlock(leftHand);
+        }
 
         idleLaser = rightAim.gameObject.AddComponent<LineRenderer>();
         idleLaser.useWorldSpace = true;
@@ -201,6 +210,8 @@ public class VRMenuRig : MonoBehaviour, IVRRig
         headCamera.backgroundColor = cam.backgroundColor;
         headCamera.cullingMask = cam.cullingMask;
         if (uiLayer >= 0) headCamera.cullingMask &= ~(1 << uiLayer); // UI는 VR_UiCamera가
+        int handLayer = LayerMask.NameToLayer("PickupItem");
+        if (handLayer >= 0) headCamera.cullingMask |= 1 << handLayer; // 손 모델 (따라가는 카메라가 이 레이어를 안 그려도)
         headCamera.farClipPlane = cam.farClipPlane;
         headCamera.depth = cam.depth;
 
