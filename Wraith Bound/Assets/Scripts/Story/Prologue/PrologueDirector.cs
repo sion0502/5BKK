@@ -196,7 +196,7 @@ public class PrologueDirector : MonoBehaviour
         TutorialTipPopupUI popup = FindFirstObjectByType<TutorialTipPopupUI>(FindObjectsInactive.Include);
         if (popup == null || !popup.isActiveAndEnabled)
         {
-            ScreenMessageUI.Show("[F] 캠코더 꺼내기   [좌클릭] 화면 보기", 4.5f); // 팝업이 없는 씬이면 예전 안내
+            ScreenMessageUI.Show(VRTutorialContent.IsVR ? "[Y] 캠코더 꺼내기   [트리거] 화면 보기" : "[F] 캠코더 꺼내기   [좌클릭] 화면 보기", 4.5f); // 팝업이 없는 씬이면 예전 안내
             yield break;
         }
 
@@ -211,6 +211,12 @@ public class PrologueDirector : MonoBehaviour
             : "<b>F</b>로 캠코더를 꺼내고 <b>좌클릭</b>으로 화면을 봅니다.";
         var tip = new TutorialTip(default, "캠코더",
             howTo + "\n캠코더 화면에는 <b>맨눈으로 보이지 않는 것</b>이 비칩니다.\n<b>마우스 휠</b>로 확대, 다시 <b>좌클릭</b>하면 내립니다.");
+
+        // VR (2026-11-30): Y 꺼내기 → 오른손 트리거 화면 → 화면을 눈에 대면 나이트비전
+        tip.vrMessage = (holding ? "" : "<b>Y</b>로 오른손에 캠코더를 꺼내고 ")
+            + "<b>오른손 트리거</b>로 캠코더 화면을 켭니다.\n캠코더 화면에는 <b>맨눈으로 보이지 않는 것</b>이 비칩니다.\n"
+            + "화면을 <b>눈앞에 바짝 대면</b> 나이트비전으로 크게 봅니다. 다시 트리거를 누르면 끕니다.";
+        tip.vrButtons = (holding ? VRButtons.None : VRButtons.Y) | VRButtons.RightTrigger;
 
         bool closed = false;
         popup.Show(tip, new TutorialInputBlocker(player), () => closed = true);

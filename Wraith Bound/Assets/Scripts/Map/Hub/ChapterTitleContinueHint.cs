@@ -30,7 +30,7 @@ public class ChapterTitleContinueHint : MonoBehaviour
 
         var hint = go.AddComponent<ChapterTitleContinueHint>();
         hint.label = go.AddComponent<TextMeshProUGUI>();
-        hint.label.text = Text;
+        hint.label.text = VRTutorialContent.IsVR ? "아무 버튼이나 눌러 진행" : Text;
         hint.label.alignment = TextAlignmentOptions.Center;
         hint.label.fontSize = 28f;
         hint.label.characterSpacing = 6f;

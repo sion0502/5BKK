@@ -20,6 +20,9 @@ public class TutorialConditions
     private readonly Equipment flashlightItem;
     private readonly ActiveItem batteryItem;
 
+    private readonly VRLeftInventory vrInventory;
+    private float lastYaw;
+
     private TutorialStep trackedStep;
     private float progressAmount;
     private Vector3 lastPosition;
@@ -45,6 +48,7 @@ public class TutorialConditions
         equipmentView = player.GetComponent<EquipmentViewController>();
         camcorderEnergy = player.GetComponent<CamcorderEnergyController>();
         hidingController = player.GetComponent<PlayerHidingController>();
+        vrInventory = player.GetComponent<VRLeftInventory>();
         playerCamera = player.GetComponentInChildren<Camera>();
         if (playerCamera == null)
         {
@@ -62,6 +66,7 @@ public class TutorialConditions
         progressAmount = 0f;
         lastPosition = player != null ? player.transform.position : Vector3.zero;
         lastSelectedSlot = inventory != null ? inventory.selectedSlotIndex : 0;
+        lastYaw = player != null ? player.transform.eulerAngles.y : 0f;
         hasSwitchedSlot = false;
 
         if (step != null && step.condition == TutorialCondition.OpenCabinet)
@@ -117,10 +122,17 @@ public class TutorialConditions
                 return ToProgress(HasOpenedCabinet());
 
             case TutorialCondition.ExpandInventory:
-                return ToProgress(Input.GetKeyDown(KeyCode.Tab));
+                return ToProgress(Input.GetKeyDown(KeyCode.Tab) || IsVRInventoryOpen());
+
+            case TutorialCondition.VRTurn:
+                return Accumulate(GetStickTurn(), step.requiredAmount);
 
             case TutorialCondition.RearView:
                 return Accumulate(Input.GetKey(KeyCode.Space) ? Time.deltaTime : 0f, step.requiredAmount);
+
+            case TutorialCondition.StatusInfo when VRTutorialContent.IsVR:
+                // VR: 왼손목 팔찌를 0.8초 쳐다보면 (못 찾으면 시간으로)
+                return Accumulate(IsLookingAtLeftWrist() ? Time.unscaledDeltaTime * (step.requiredAmount / 0.8f) : 0f, step.requiredAmount);
 
             case TutorialCondition.StatusInfo:
                 // 읽는 단계 — 일정 시간이 지나거나 Enter
@@ -171,6 +183,45 @@ public class TutorialConditions
     }
 
     private static float ToProgress(bool done) => done ? 1f : 0f;
+
+    private bool IsVRInventoryOpen()
+    {
+        if (vrInventory != null)
+        {
+            return vrInventory.IsOpen;
+        }
+
+        VRLeftInventory found = player != null ? player.GetComponent<VRLeftInventory>() : null; // 실행 중 VR 리그가 붙임
+        return found != null && found.IsOpen;
+    }
+
+    // 오른손 스틱을 민 프레임의 몸 회전량(°) — VR에선 몸이 고개도 따라 돌아서 스틱을 밀었을 때만 셈
+    private float GetStickTurn()
+    {
+        float yaw = player.transform.eulerAngles.y;
+        float delta = Mathf.Abs(Mathf.DeltaAngle(lastYaw, yaw));
+        lastYaw = yaw;
+        return Mathf.Abs(GameInput.TurnAxis) > 0.3f && delta < 90f ? delta : 0f;
+    }
+
+    private bool IsLookingAtLeftWrist()
+    {
+        VRPlayerRig rig = VRPlayerRig.Current;
+        if (rig == null || rig.HeadCamera == null)
+        {
+            return true; // VR 리그가 없으면 시간으로
+        }
+
+        VRHandModel hands = rig.GetComponent<VRHandModel>();
+        Transform wrist = hands != null && hands.LeftWrist != null ? hands.LeftWrist : rig.LeftHand;
+        if (wrist == null)
+        {
+            return true;
+        }
+
+        Transform head = rig.HeadCamera.transform;
+        return Vector3.Angle(head.forward, wrist.position - head.position) < 25f;
+    }
 
     private float GetMovedDistance()
     {

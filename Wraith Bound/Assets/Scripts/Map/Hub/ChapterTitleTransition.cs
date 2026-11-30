@@ -108,7 +108,7 @@ public static class ChapterTitleTransition
 
         float titlePhase = 0f;
 
-        while (!Input.anyKeyDown)
+        while (!Input.anyKeyDown && !GameInput.AnyButtonPressedXR) // VR 컨트롤러로도 (2026-11-30 — VR에선 못 넘어갔음)
         {
             titlePhase += Time.unscaledDeltaTime;
 

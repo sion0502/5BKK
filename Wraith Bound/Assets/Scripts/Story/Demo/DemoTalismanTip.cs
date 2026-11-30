@@ -14,6 +14,12 @@ public class DemoTalismanTip : MonoBehaviour
         "<b>세 장</b>을 태우면 출구가 열립니다.\n\n" +
         "<b>캠코더 화면</b>으로 비추면 다음 부적의 기운이 벽 너머로도 보입니다.";
 
+    private const string VRMessage =
+        "출구 대문은 <b>부적 세 장</b>으로 봉인돼 있습니다.\n" +
+        "병원 곳곳에 놓인 부적을 레이저로 가리키고 <b>오른손 그립</b>을 누르면 부적이 불타고,\n대문의 봉인도 한 장씩 함께 타오릅니다.\n" +
+        "<b>세 장</b>을 태우면 출구가 열립니다.\n\n" +
+        "<b>캠코더 화면</b>으로 비추면 다음 부적의 기운이 벽 너머로도 보입니다.";
+
     private static DemoTalismanTip instance;
     private static bool shown;
 
@@ -67,11 +73,16 @@ public class DemoTalismanTip : MonoBehaviour
         shown = true;
         if (popup != null && popup.isActiveAndEnabled)
         {
-            popup.Show(new TutorialTip(default, Title, Message), new TutorialInputBlocker(player), null);
+            var tip = new TutorialTip(default, Title, Message)
+            {
+                vrMessage = VRMessage, // VR: 레이저+오른손 그립 (2026-11-30)
+                vrButtons = VRButtons.RightGrip,
+            };
+            popup.Show(tip, new TutorialInputBlocker(player), null);
         }
         else
         {
-            ScreenMessageUI.Show("[E] 부적 태우기 — 세 장을 태우면 출구의 봉인이 풀린다", 4f);
+            ScreenMessageUI.Show((VRTutorialContent.IsVR ? "[그립]" : "[E]") + " 부적 태우기 — 세 장을 태우면 출구의 봉인이 풀린다", 4f);
         }
 
         Debug.Log("[Demo] 부적 튜토리얼 팁 표시");

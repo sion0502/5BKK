@@ -459,6 +459,27 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause, IVRRig
         p2 = center + Vector3.up * half;
     }
 
+    private EquipmentViewController equipmentView;
+    private float heldLightOnAt = -10f;
+
+    /// <summary>
+    /// 오른손에 든 장비(손전등)의 빛이 켜져 있는지. 저배터리 깜빡임으로 잠깐 꺼져도 레이저가 번쩍이지 않게 0.4초 유지.
+    /// (레이저가 숨어도 조준·상호작용 판정은 그대로 오른손 방향)
+    /// </summary>
+    private bool IsHeldLightOn()
+    {
+        if (inventory == null || heldMount == null || !heldMount.HoldingItem || inventory.IsCamcorderHeld()) return false;
+        if (equipmentView == null) equipmentView = GetComponent<EquipmentViewController>();
+        if (equipmentView != null && inventory.GetSelectedItem() is Equipment equipment
+            && equipmentView.TryGetEquipmentLight(equipment, out Light light) && light != null && light.enabled)
+        {
+            heldLightOnAt = Time.unscaledTime;
+            return true;
+        }
+
+        return Time.unscaledTime - heldLightOnAt < 0.4f && inventory.GetSelectedItem() is Equipment;
+    }
+
     private void UpdateLaser()
     {
         if (laser == null || rightAim == null) return;
@@ -467,7 +488,8 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause, IVRRig
         var uiPointer = GetComponent<VRUiPointer>();
         bool canAim = interactor != null && interactor.isActiveAndEnabled && (hiding == null || !hiding.isHiding)
                       && (viewfinder == null || !viewfinder.GazeAiming) // 캠코더를 눈에 댄 동안은 시선 가운데 조준점
-                      && (uiPointer == null || !uiPointer.IsPointingUi);
+                      && (uiPointer == null || !uiPointer.IsPointingUi)
+                      && !IsHeldLightOn(); // 손전등을 켜 둔 동안은 빛이 조준선 역할 — 레이저 숨김 (2026-11-30 사용자 요청)
         laser.enabled = canAim;
         if (!canAim) return;
 

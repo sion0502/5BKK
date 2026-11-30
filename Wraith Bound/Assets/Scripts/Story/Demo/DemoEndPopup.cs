@@ -56,7 +56,8 @@ public class DemoEndPopup : MonoBehaviour
         yield return Fade(0f, 1f, 0.6f);
         yield return new WaitForSecondsRealtime(0.5f); // 바로 넘겨 버리지 않게
 
-        while (!(Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return)))
+        // VR 트리거·A로도 (2026-11-30 — VR에선 닫을 수 없었음)
+        while (!(Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || GameInput.ConfirmPressed))
         {
             yield return null;
         }
@@ -95,7 +96,7 @@ public class DemoEndPopup : MonoBehaviour
         Color ink = new Color(0.93f, 0.86f, 0.74f);
         TraitUIFactory.Label(panel.transform, "Title", Title, UIFontConfig.StoryBold, 44f, ink, new Vector2(0f, 60f), new Vector2(860f, 70f));
         TraitUIFactory.Label(panel.transform, "Body", Body, UIFontConfig.Story, 28f, new Color(ink.r, ink.g, ink.b, 0.85f), new Vector2(0f, -20f), new Vector2(820f, 60f), TextAlignmentOptions.Center, true);
-        TextMeshProUGUI hint = TraitUIFactory.Label(panel.transform, "Hint", "클릭하여 닫기", UIFontConfig.UI, 20f, new Color(ink.r, ink.g, ink.b, 0.5f), new Vector2(0f, -105f), new Vector2(400f, 30f));
+        TextMeshProUGUI hint = TraitUIFactory.Label(panel.transform, "Hint", VRTutorialContent.IsVR ? "트리거를 눌러 닫기" : "클릭하여 닫기", UIFontConfig.UI, 20f, new Color(ink.r, ink.g, ink.b, 0.5f), new Vector2(0f, -105f), new Vector2(400f, 30f));
         hint.gameObject.AddComponent<DemoEndPopupBlink>();
     }
 

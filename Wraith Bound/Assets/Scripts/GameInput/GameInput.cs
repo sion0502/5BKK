@@ -350,4 +350,9 @@ public static class GameInput
 
     /// <summary>ESC(인스펙터 키) — 일시정지, 팝업 닫기.</summary>
     public static bool PausePressed(KeyCode key) => Input.GetKeyDown(key) || Pressed(ref xrMenu);
+
+    /// <summary>Quest 컨트롤러 버튼 아무거나 (트리거·그립·A·B·X·Y·메뉴) — '아무 키나 눌러 진행'용. 옛 Input.anyKeyDown은 컨트롤러를 못 봄.</summary>
+    public static bool AnyButtonPressedXR =>
+        Pressed(ref xrUse) || Pressed(ref xrAlt) || Pressed(ref xrInteract) || Pressed(ref xrCrouch)
+        || Pressed(ref xrReload) || Pressed(ref xrCamcorder) || Pressed(ref xrMenu) || Pressed(ref xrLeftGrip) || Pressed(ref xrRun);
 }

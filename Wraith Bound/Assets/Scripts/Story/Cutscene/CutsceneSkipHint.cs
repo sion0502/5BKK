@@ -28,7 +28,7 @@ public class CutsceneSkipHint : MonoBehaviour
             instance.Build();
         }
 
-        instance.label.text = $"{KeyName(key)}  건너뛰기";
+        instance.label.text = VRTutorialContent.IsVR && key == KeyCode.Escape ? "왼손 메뉴 버튼  건너뛰기" : $"{KeyName(key)}  건너뛰기";
         instance.active = true;
         instance.remaining = VisibleSeconds;
     }
@@ -93,7 +93,7 @@ public class CutsceneSkipHint : MonoBehaviour
             return;
         }
 
-        if (Input.anyKeyDown)
+        if (Input.anyKeyDown || GameInput.AnyButtonPressedXR)
         {
             remaining = VisibleSeconds;
         }

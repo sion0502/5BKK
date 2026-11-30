@@ -20,7 +20,8 @@ public enum TutorialCondition
     ExpandInventory,
     OpenCabinet,
     RearView,   // Space를 누르고 있어 뒤돌아보기 (2026-11-19)
-    StatusInfo  // 체력·스태미나 HUD 설명 — 읽는 단계, requiredAmount초 뒤 또는 Enter로 넘어감 (2026-11-19)
+    StatusInfo, // 체력·스태미나 HUD 설명 — 읽는 단계, requiredAmount초 뒤 또는 Enter로 넘어감 (2026-11-19)
+    VRTurn      // VR 전용: 오른손 스틱으로 몸 돌리기 (2026-11-30, VR이면 Move 뒤에 끼움)
 }
 
 /// <summary>상황형 팁이 뜨는 계기. 각 팁은 한 번만 표시됩니다. 직렬화 숫자 유지를 위해 새 값은 맨 뒤에 추가.</summary>
@@ -75,6 +76,10 @@ public class TutorialTip
 
     [TextArea(2, 5)]
     public string message;
+
+    // VR 문구 (코드로 만드는 팁용 — 비면 VRTutorialContent가 trigger 종류별 기본 문구를 씀)
+    [NonSerialized] public string vrMessage;
+    [NonSerialized] public VRButtons vrButtons;
 
     public TutorialTip() { }
 

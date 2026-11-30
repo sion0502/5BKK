@@ -51,6 +51,10 @@ public class TutorialManager : MonoBehaviour
     private Transform playerTransform;
     private readonly HashSet<int> shownTips = new HashSet<int>();
 
+    // VR (2026-11-30): 단계마다 컨트롤러 그림 팝업(게임 정지) → [확인] → 시야 아래 진행 안내(VRTutorialObjective)
+    private bool vrMode;
+    private VRTutorialObjective vrObjective;
+
     private int stepIndex = -1;
     private bool stepsRunning;
     private bool isAdvancing;
@@ -236,6 +240,17 @@ public class TutorialManager : MonoBehaviour
         }
 
         tutorialActive = true;
+        vrMode = VRTutorialContent.IsVR;
+        if (vrMode)
+        {
+            ConvertStepsForVR();
+            vrObjective = VRTutorialObjective.Create();
+            if (promptUI != null)
+            {
+                promptUI.Hide();
+            }
+        }
+
         stepsRunning = steps.Count > 0;
         if (promptUI != null)
         {
@@ -246,6 +261,23 @@ public class TutorialManager : MonoBehaviour
         {
             EnterStep(0);
         }
+    }
+
+    // VR에서 의미 없는 단계는 빼고(뒤돌아보기 = 고개, 손전등 선택 = 주우면 바로 손에 듦), 이동 뒤에 스틱 회전 단계를 끼움
+    private void ConvertStepsForVR()
+    {
+        steps.RemoveAll(step => step == null
+            || step.condition == TutorialCondition.RearView
+            || step.condition == TutorialCondition.SelectFlashlight);
+
+        int move = steps.FindIndex(step => step.condition == TutorialCondition.Move);
+        bool hasTurn = steps.Exists(step => step.condition == TutorialCondition.VRTurn);
+        if (move >= 0 && !hasTurn && !Seen.Contains(StepToken(TutorialCondition.VRTurn)))
+        {
+            steps.Insert(move + 1, new TutorialStep(TutorialCondition.VRTurn, "", "", 90f));
+        }
+
+        stepsRunning = steps.Count > 0;
     }
 
     void Update()
@@ -290,7 +322,11 @@ public class TutorialManager : MonoBehaviour
         MarkSeen(StepToken(step.condition));
 
         conditions.BeginStep(step);
-        if (promptUI != null)
+        if (vrMode)
+        {
+            EnterStepVR(step, index);
+        }
+        else if (promptUI != null)
         {
             promptUI.ShowStep(step, index, steps.Count);
         }
@@ -301,7 +337,11 @@ public class TutorialManager : MonoBehaviour
             hudPointer = gameObject.AddComponent<TutorialHudPointer>();
         }
 
-        if (step.condition == TutorialCondition.StatusInfo)
+        if (vrMode)
+        {
+            hudPointer.Hide(); // VR엔 화면 HUD가 없음 — 체력·기력은 왼손목 팔찌
+        }
+        else if (step.condition == TutorialCondition.StatusInfo)
         {
             hudPointer.Show((TutorialHudPointer.Health, "체력"), (TutorialHudPointer.Stamina, "스태미나"));
         }
@@ -333,6 +373,33 @@ public class TutorialManager : MonoBehaviour
         }
     }
 
+    private void EnterStepVR(TutorialStep step, int index)
+    {
+        VRTutorialEntry entry = VRTutorialContent.ForStep(step.condition)
+            ?? new VRTutorialEntry(step.keyLabel, step.message, step.message, VRButtons.None);
+        int total = steps.Count;
+        if (vrObjective != null)
+        {
+            vrObjective.Hide();
+        }
+
+        if (tipPopup == null)
+        {
+            vrObjective?.ShowStep(entry, index, total);
+            return;
+        }
+
+        tipPopup.Show(new TutorialTip(default, entry.title, entry.message), inputBlocker,
+            () =>
+            {
+                if (vrObjective != null && stepsRunning && stepIndex == index)
+                {
+                    vrObjective.ShowStep(entry, index, total);
+                }
+            },
+            entry, SkipTutorial);
+    }
+
     private void UpdateCurrentStep()
     {
         if (!stepsRunning || isAdvancing || stepIndex < 0 || stepIndex >= steps.Count)
@@ -350,7 +417,11 @@ public class TutorialManager : MonoBehaviour
     {
         isAdvancing = true;
 
-        if (promptUI != null)
+        if (vrMode)
+        {
+            vrObjective?.MarkComplete();
+        }
+        else if (promptUI != null)
         {
             promptUI.MarkComplete();
         }
@@ -392,14 +463,25 @@ public class TutorialManager : MonoBehaviour
         MarkCompleted();
 
         bool hasFinishMessage = !string.IsNullOrEmpty(finishMessage); // 짧은 모드(onlySteps)는 완료 문구 없이 바로 닫음
-        if (promptUI != null && hasFinishMessage)
+        if (vrMode)
+        {
+            if (hasFinishMessage)
+            {
+                vrObjective?.ShowFinished(finishMessage.Replace("\n", " "));
+            }
+        }
+        else if (promptUI != null && hasFinishMessage)
         {
             promptUI.ShowFinished(finishMessage);
         }
 
         yield return new WaitForSecondsRealtime(hasFinishMessage ? finishMessageDuration : stepCompleteDelay);
 
-        if (promptUI != null)
+        if (vrMode)
+        {
+            vrObjective?.Hide();
+        }
+        else if (promptUI != null)
         {
             promptUI.Hide();
         }
@@ -449,9 +531,9 @@ public class TutorialManager : MonoBehaviour
     /// <returns>건너뛰기가 실행되면 true</returns>
     private bool HandleSkipInput()
     {
-        if (!stepsRunning)
+        if (!stepsRunning || vrMode)
         {
-            return false;
+            return false; // VR: 그립을 쥔 채 물건을 들고 있으면 잘못 건너뛰어짐 → 단계 팝업의 [튜토리얼 건너뛰기] 버튼으로
         }
 
         if (GameInput.InteractHeld)
@@ -500,6 +582,8 @@ public class TutorialManager : MonoBehaviour
         {
             hudPointer.Hide();
         }
+
+        vrObjective?.Hide();
 
         if (promptUI != null)
         {

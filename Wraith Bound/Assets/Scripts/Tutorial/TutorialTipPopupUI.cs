@@ -31,6 +31,9 @@ public class TutorialTipPopupUI : MonoBehaviour
 
     public bool IsShowing { get; private set; }
 
+    // VR이면 이 팝업(화면 UI) 대신 VRTutorialPopup(컨트롤러 그림+파란 버튼 표시+[확인])을 보여 줌 — 멈춤·잠금·닫기 입력은 여기서 그대로
+    private bool vrMode;
+
     void Awake()
     {
         ApplyFallbackFont();
@@ -44,9 +47,22 @@ public class TutorialTipPopupUI : MonoBehaviour
 
     public void Show(TutorialTip tip, TutorialInputBlocker blocker, Action closed)
     {
+        Show(tip, blocker, closed, null, null);
+    }
+
+    /// <param name="vrEntry">VR에서 보여 줄 내용 (null이면 VRTutorialContent.ForTip(tip))</param>
+    /// <param name="vrSkip">VR 팝업의 [튜토리얼 건너뛰기] 버튼 (null이면 버튼 없음)</param>
+    public void Show(TutorialTip tip, TutorialInputBlocker blocker, Action closed, VRTutorialEntry vrEntry, Action vrSkip)
+    {
         if (IsShowing)
         {
             return;
+        }
+
+        vrMode = VRTutorialContent.IsVR;
+        if (vrMode)
+        {
+            VRTutorialPopup.Show(vrEntry ?? VRTutorialContent.ForTip(tip), Close, vrSkip);
         }
 
         if (titleText != null)
@@ -113,7 +129,7 @@ public class TutorialTipPopupUI : MonoBehaviour
     {
         if (rootGroup != null)
         {
-            float target = IsShowing && !isClosing ? 1f : 0f;
+            float target = IsShowing && !isClosing && !vrMode ? 1f : 0f;
             rootGroup.alpha = Mathf.MoveTowards(rootGroup.alpha, target, Time.unscaledDeltaTime * fadeSpeed);
         }
 
@@ -157,6 +173,16 @@ public class TutorialTipPopupUI : MonoBehaviour
 
     private void Close()
     {
+        if (!IsShowing)
+        {
+            return; // [확인] 버튼과 확인 입력이 같은 프레임에 둘 다 오면 한 번만
+        }
+
+        if (vrMode)
+        {
+            VRTutorialPopup.Hide();
+        }
+
         IsShowing = false;
         isClosing = true;
         Time.timeScale = 1f;
@@ -174,6 +200,7 @@ public class TutorialTipPopupUI : MonoBehaviour
         {
             IsShowing = false;
             Time.timeScale = 1f;
+            VRTutorialPopup.Hide();
         }
 
         inputBlocker?.Unblock();

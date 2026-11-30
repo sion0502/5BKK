@@ -69,10 +69,17 @@ public class TraitAltarUI : MonoBehaviour
             return; // 연 E가 같은 프레임에 닫지 않게
         }
 
-        if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Escape))
+        // VR(2026-11-30 버그 — VR에선 닫을 수 없었음): 왼손 메뉴 버튼(=ESC), UI 밖을 가리키고 오른손 그립(=E, UI를 가리키면 VRUiPointer가 소비),
+        // 또는 레이저로 [닫기] 버튼
+        if (GameInput.InteractPressed || GameInput.PausePressed(KeyCode.Escape))
         {
-            Destroy(gameObject);
+            Close();
         }
+    }
+
+    private void Close()
+    {
+        if (this != null) Destroy(gameObject);
     }
 
     private void OnDestroy()
@@ -146,8 +153,14 @@ public class TraitAltarUI : MonoBehaviour
 
         BuildList(panel, left + DetailWidth + 20f);
 
-        TraitUIFactory.Label(root, "Hint", "카드 클릭: 고르기      장착 칸 클릭: 해제      E · ESC: 닫기", UIFontConfig.UI, 21f, TraitUIFactory.TextDim,
+        string hint = VRSession.IsOn
+            ? "카드 가리키고 트리거: 고르기      장착 칸 트리거: 해제      메뉴 버튼: 닫기"
+            : "카드 클릭: 고르기      장착 칸 클릭: 해제      E · ESC: 닫기";
+        TraitUIFactory.Label(root, "Hint", hint, UIFontConfig.UI, 21f, TraitUIFactory.TextDim,
             new Vector2(0f, -518f), new Vector2(1400f, 36f));
+
+        // 닫기 버튼 (오른쪽 위) — 마우스·VR 레이저 둘 다
+        MenuUIUtility.CreateMenuButton(root, "닫기", UIFontConfig.UI, new Vector2(760f, 470f), new Vector2(180f, 56f), Close);
     }
 
     // 제목: 메인메뉴 鬼行과 같은 붉은 붓글씨 '气' + 아래 작게 '기'.

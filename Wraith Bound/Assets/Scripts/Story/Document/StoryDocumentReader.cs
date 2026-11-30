@@ -69,7 +69,7 @@ public class StoryDocumentReader : MonoBehaviour
             label.font = font;
         }
 
-        label.text = "E · 클릭   닫기";
+        label.text = VRTutorialContent.IsVR ? "그립 · 트리거   닫기" : "E · 클릭   닫기";
         label.fontSize = 24f;
         label.color = new Color(1f, 1f, 1f, 0.75f);
         label.alignment = TMPro.TextAlignmentOptions.Center;

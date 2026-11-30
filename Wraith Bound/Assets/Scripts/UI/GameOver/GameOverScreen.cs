@@ -242,7 +242,7 @@ public class GameOverScreen : MonoBehaviour
         // 선택지 위아래 장식 구분선 + 조작 안내 (메뉴 공통 디자인)
         MenuUIUtility.CreateDivider(menu, new Vector2(0f, -150f), 1000f);
         MenuUIUtility.CreateDivider(menu, new Vector2(0f, -310f), 1000f);
-        var hint = MenuUIUtility.CreateLabel(menu, "←  →   선택          Enter   확인", font, new Vector2(0f, -345f),
+        var hint = MenuUIUtility.CreateLabel(menu, VRTutorialContent.IsVR ? "레이저로 가리키고   트리거   선택" : "←  →   선택          Enter   확인", font, new Vector2(0f, -345f),
             new Vector2(700f, 36f), 20f, TextAlignmentOptions.Center, MenuSkin.TextDim);
         hint.characterSpacing = 4f;
 
