@@ -42,6 +42,15 @@ public static class GameInput
         turnStep = 0;
         turnLatched = false;
         BlockXRItemUse = false;
+        toggleFrame = -1;
+        ResetToggles();
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+    {
+        if (mode == UnityEngine.SceneManagement.LoadSceneMode.Single) ResetToggles();
     }
 
     static void Ensure()
@@ -119,12 +128,66 @@ public static class GameInput
         }
     }
 
-    public static bool RunHeld => Input.GetKey(KeyCode.LeftShift) || Held(ref xrRun);
-    public static bool RunReleased => Input.GetKeyUp(KeyCode.LeftShift) || Released(ref xrRun);
+    // 설정의 '누르기 / 한 번 눌러 켜기'(GameSettings.RunToggle·CrouchToggle)에 따라 같은 이름으로 돌려줌 —
+    // 토글 모드에선 한 번 누를 때마다 Held가 켜졌다 꺼지고, 그 순간에 Pressed/Released가 한 번씩 옴.
+    static bool RawRunHeld => Input.GetKey(KeyCode.LeftShift) || Held(ref xrRun);
+    static bool RawRunPressed => Input.GetKeyDown(KeyCode.LeftShift) || Pressed(ref xrRun);
+    static bool RawRunReleased => Input.GetKeyUp(KeyCode.LeftShift) || Released(ref xrRun);
+    static bool RawCrouchHeld => Input.GetKey(KeyCode.LeftControl) || Held(ref xrCrouch);
+    static bool RawCrouchPressed => Input.GetKeyDown(KeyCode.LeftControl) || Pressed(ref xrCrouch);
+    static bool RawCrouchReleased => Input.GetKeyUp(KeyCode.LeftControl) || Released(ref xrCrouch);
 
-    public static bool CrouchHeld => Input.GetKey(KeyCode.LeftControl) || Held(ref xrCrouch);
-    public static bool CrouchPressed => Input.GetKeyDown(KeyCode.LeftControl) || Pressed(ref xrCrouch);
-    public static bool CrouchReleased => Input.GetKeyUp(KeyCode.LeftControl) || Released(ref xrCrouch);
+    static int toggleFrame = -1;
+    static bool runToggled, runToggleOn, runToggleOff;
+    static bool crouchToggled, crouchToggleOn, crouchToggleOff;
+
+    /// <summary>토글 상태를 한 프레임에 한 번만 갱신 (여러 스크립트가 읽어도 같은 값).</summary>
+    static void UpdateToggles()
+    {
+        if (toggleFrame == Time.frameCount) return;
+        toggleFrame = Time.frameCount;
+        runToggleOn = runToggleOff = crouchToggleOn = crouchToggleOff = false;
+
+        if (GameSettings.RunToggle)
+        {
+            if (RawRunPressed)
+            {
+                runToggled = !runToggled;
+                if (runToggled) runToggleOn = true; else runToggleOff = true;
+            }
+            // 앞으로 가기를 멈추면 달리기 토글은 꺼짐 (다시 걸을 때 저절로 뛰지 않게)
+            else if (runToggled && Move.y <= 0.1f)
+            {
+                runToggled = false;
+                runToggleOff = true;
+            }
+        }
+        else runToggled = false;
+
+        if (GameSettings.CrouchToggle)
+        {
+            if (RawCrouchPressed)
+            {
+                crouchToggled = !crouchToggled;
+                if (crouchToggled) crouchToggleOn = true; else crouchToggleOff = true;
+            }
+        }
+        else crouchToggled = false;
+    }
+
+    public static bool RunHeld { get { if (!GameSettings.RunToggle) return RawRunHeld; UpdateToggles(); return runToggled; } }
+    public static bool RunReleased { get { if (!GameSettings.RunToggle) return RawRunReleased; UpdateToggles(); return runToggleOff; } }
+
+    public static bool CrouchHeld { get { if (!GameSettings.CrouchToggle) return RawCrouchHeld; UpdateToggles(); return crouchToggled; } }
+    public static bool CrouchPressed { get { if (!GameSettings.CrouchToggle) return RawCrouchPressed; UpdateToggles(); return crouchToggleOn; } }
+    public static bool CrouchReleased { get { if (!GameSettings.CrouchToggle) return RawCrouchReleased; UpdateToggles(); return crouchToggleOff; } }
+
+    /// <summary>토글된 달리기·웅크리기를 끔 (씬 이동·숨기 등에서 남지 않게).</summary>
+    public static void ResetToggles()
+    {
+        runToggled = crouchToggled = false;
+        runToggleOn = runToggleOff = crouchToggleOn = crouchToggleOff = false;
+    }
 
     // ── 상호작용·사용 ───────────────────────────────────
 

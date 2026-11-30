@@ -38,7 +38,7 @@ public class VRUiBridge : MonoBehaviour, IVRKeepEnabledDuringPause
 
     private const string UiLayerName = "UI";
 
-    private VRPlayerRig rig;
+    private IVRRig rig;
     private Camera uiCamera;
     private int uiLayer = -1;
     private float nextScan;
@@ -70,7 +70,7 @@ public class VRUiBridge : MonoBehaviour, IVRKeepEnabledDuringPause
         }
     }
 
-    public void Init(VRPlayerRig owner)
+    public void Init(IVRRig owner)
     {
         rig = owner;
         uiLayer = LayerMask.NameToLayer(UiLayerName);
@@ -273,7 +273,44 @@ public class VRUiBridge : MonoBehaviour, IVRKeepEnabledDuringPause
                                     unit / Mathf.Max(1e-6f, Mathf.Abs(parentScale.z)));
     }
 
+    /// <summary>
+    /// 바꿔 둔 캔버스를 전부 원래(화면 오버레이)대로 되돌림 — 메뉴 리그(VRMenuRig)가 플레이어 리그에 넘겨줄 때·VR을 끌 때.
+    /// 넘겨받는 쪽 VRUiBridge는 화면 오버레이 캔버스만 새로 잡으므로 되돌려 놔야 함.
+    /// </summary>
+    public void ReleaseAll()
+    {
+        foreach (var entry in entries.Values)
+        {
+            Canvas canvas = entry.canvas;
+            if (canvas == null) continue;
+            if (entry.kind == Kind.Hidden)
+            {
+                canvas.enabled = true;
+                continue;
+            }
+
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.worldCamera = null;
+            canvas.transform.localScale = Vector3.one;
+        }
+
+        foreach (var g in hiddenDimmers)
+            if (g != null) g.enabled = true;
+
+        entries.Clear();
+        checkedGraphics.Clear();
+        hiddenDimmers.Clear();
+        panelInitialized = false;
+        following = false;
+    }
+
+    private void OnDestroy()
+    {
+        if (uiCamera != null) Destroy(uiCamera.gameObject);
+    }
+
     private readonly HashSet<Graphic> checkedGraphics = new();
+    private readonly List<Graphic> hiddenDimmers = new();
 
     /// <summary>
     /// 판(Panel) 안에서 캔버스 거의 전체(85% 이상)를 덮는 어두운 단색 이미지(일지·튜토리얼 팁의 배경 어둡게 하는 막)를 끔.
@@ -296,7 +333,11 @@ public class VRUiBridge : MonoBehaviour, IVRKeepEnabledDuringPause
             float area = r.width * r.height * (Mathf.Abs(s.x * s.y) / Mathf.Max(1e-12f, Mathf.Abs(cs.x * cs.y)));
             Color c = g.color;
             bool dark = Mathf.Max(c.r, Mathf.Max(c.g, c.b)) < 0.25f;
-            if (dark && area >= canvasArea * 0.85f) g.enabled = false;
+            if (dark && area >= canvasArea * 0.85f)
+            {
+                g.enabled = false;
+                hiddenDimmers.Add(g);
+            }
         }
     }
 

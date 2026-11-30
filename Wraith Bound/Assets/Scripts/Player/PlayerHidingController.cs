@@ -377,7 +377,7 @@ public class PlayerHidingController : MonoBehaviour
 
         float mouseY =
             Input.GetAxisRaw("Mouse Y") *
-            mouseSensitivity * GameSettings.MouseSensitivity;
+            mouseSensitivity * GameSettings.MouseSensitivity * GameSettings.LookYSign;
 
         currentYaw += mouseX;
         currentPitch -= mouseY;

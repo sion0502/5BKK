@@ -177,6 +177,6 @@ public class HospitalMusic : MonoBehaviour
 
         float fadeIn = entry > 0f ? Mathf.Sin(Mathf.Clamp01((t - entry) / fade) * Mathf.PI * 0.5f) : 1f;
         float fadeOut = t >= end - fade ? Mathf.Cos(Mathf.Clamp01((t - (end - fade)) / fade) * Mathf.PI * 0.5f) : 1f;
-        voice.volume = volume * GameSettings.BgmVolume * master * fadeIn * fadeOut;
+        voice.volume = volume * GameSettings.BgmOutput * master * fadeIn * fadeOut;
     }
 }

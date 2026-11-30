@@ -18,7 +18,7 @@ public class MouseLook : MonoBehaviour
     {
         float sensitivity = mouseSensitivity * GameSettings.MouseSensitivity; // 설정 메뉴의 감도 배율
         float mouseX = Input.GetAxisRaw("Mouse X") * sensitivity;
-        float mouseY = Input.GetAxisRaw("Mouse Y") * sensitivity;
+        float mouseY = Input.GetAxisRaw("Mouse Y") * sensitivity * GameSettings.LookYSign; // 설정: 상하 반전
 
         // 수직 회전 (상하 시점)
         xRotation -= mouseY;

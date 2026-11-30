@@ -27,7 +27,7 @@ public class BGMManager : MonoBehaviour
     private float master = 1f;
 
     // 설정의 '배경음' 음량을 곱한 기본 볼륨 (환경음은 AudioListener라 BGM 소스는 ignoreListenerVolume으로 분리)
-    private float Level => defaultVolume * GameSettings.BgmVolume;
+    private float Level => defaultVolume * GameSettings.BgmOutput;
 
     private void Awake()
     {
