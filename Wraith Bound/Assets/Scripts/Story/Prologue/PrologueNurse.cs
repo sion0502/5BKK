@@ -62,10 +62,18 @@ public class PrologueNurse : MonoBehaviour
         // 경유 지점마다 멈칫하지 않게 (지점 도착 판정은 약간 넉넉히)
         agent.stoppingDistance = 0.25f;
         agent.autoBraking = false;
+
+        // 씬 시작부터 숨김 (2026-12-01 버그: PrologueDirector는 조작 시작 때에야 켜져 숨기므로,
+        // 오프닝 컷씬 동안 대기실(복도 A 끝)에 서 있어 벽·문이 아직 덜 그려진 첫 프레임에 보였음).
+        // 나타나는 건 연출이 Appear/Pin으로 켬.
+        if (!appeared) gameObject.SetActive(false);
     }
+
+    private bool appeared;
 
     public void Appear(Vector3 position, Quaternion rotation)
     {
+        appeared = true;
         gameObject.SetActive(true);
         agent.enabled = false;
         transform.SetPositionAndRotation(position, rotation);
@@ -79,6 +87,7 @@ public class PrologueNurse : MonoBehaviour
     /// <summary>컷씬용: NavMesh에서 떼고 지정한 자리에 세움(이후 위치는 연출이 직접 옮김). 대기 자세.</summary>
     public void Pin(Vector3 position, Vector3 lookAt)
     {
+        appeared = true;
         gameObject.SetActive(true);
         chaseTarget = null;
         arrived = null;

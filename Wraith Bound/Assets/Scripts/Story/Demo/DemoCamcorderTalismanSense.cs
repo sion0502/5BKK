@@ -26,6 +26,7 @@ public class DemoCamcorderTalismanSense : MonoBehaviour
     private Image arrowImage;
     private CamcorderController camcorder;
     private Camera lensCamera;
+    private DemoCamcorderTalismanSenseVR vrSense;
     private bool hintShown;
     private float startTime;
 
@@ -53,6 +54,9 @@ public class DemoCamcorderTalismanSense : MonoBehaviour
         arrow = NewImage("Arrow", go.transform, MakeArrowTexture(), out arrowImage);
         glow.gameObject.SetActive(false);
         arrow.gameObject.SetActive(false);
+
+        // VR: 화면 오버레이는 VRUiBridge가 숨김 → 캠코더에만 보이는 3D 기운 (2026-12-01)
+        vrSense = DemoCamcorderTalismanSenseVR.Create(transform, glowImage.sprite.texture, arrowImage.sprite.texture);
     }
 
     private static RectTransform NewImage(string name, Transform parent, Texture2D tex, out Image img)
@@ -103,10 +107,24 @@ public class DemoCamcorderTalismanSense : MonoBehaviour
         {
             glow.gameObject.SetActive(false);
             arrow.gameObject.SetActive(false);
+            if (vrSense != null) vrSense.Hide();
             return;
         }
 
         Vector3 world = target.position + Vector3.up * 0.3f;
+
+        VRPlayerRig rig = VRPlayerRig.Current;
+        if (rig != null && rig.IsPresenting && vrSense != null)
+        {
+            glow.gameObject.SetActive(false);
+            arrow.gameObject.SetActive(false);
+            bool fullscreen = CamcorderController.VRFullscreen;
+            Camera viewer = fullscreen ? rig.HeadCamera : lensCamera;
+            vrSense.Show(viewer, fullscreen, world, glowColor, 0.75f + 0.25f * Mathf.PerlinNoise(Time.unscaledTime * 3f, 0.3f));
+            return;
+        }
+
+        if (vrSense != null) vrSense.Hide();
         Vector3 vp = lensCamera.WorldToViewportPoint(world);
         float dist = Vector3.Distance(lensCamera.transform.position, world);
         float w = Screen.width;
