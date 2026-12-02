@@ -15,6 +15,10 @@ public class ExitEventCube : MonoBehaviour
     public float walkDistance = 5f;
     public float blackHoldDuration = 0.35f;
     public AnimationCurve fadeCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
+    [Tooltip("켜면 들어서는 순간 입력 없이 이 시간 동안 저절로 앞으로 걸어가며 페이드 아웃 → 허브 (2026-12-03 사용자 요청: 끝까지 안 걸어가도 되게. " +
+             "예전엔 앞으로 키를 누른 채 walkDistance를 다 걸어야 했고, VR 스틱은 그 입력을 안 읽어 멈춰 있었음). 끄면 예전 방식")]
+    public bool autoFade = true;
+    public float autoFadeDuration = 1.1f;
 
     [Header("Direction")]
     public bool useNegativeForward = true;
@@ -85,6 +89,27 @@ public class ExitEventCube : MonoBehaviour
         float verticalVelocity = 0f;
         float walked = 0f;
 
+        if (autoFade)
+        {
+            // VR은 몸을 스크립트로 밀면 멀미 — 제자리에서 페이드만
+            bool vr = VRTutorialContent.IsVR;
+            for (float t = 0f; t < autoFadeDuration; t += Time.deltaTime)
+            {
+                if (!vr)
+                {
+                    verticalVelocity = controller.isGrounded ? -2f : verticalVelocity + gravity * Time.deltaTime;
+                    Vector3 move = walkDirection * walkSpeed * 0.6f * Time.deltaTime;
+                    move.y = verticalVelocity * Time.deltaTime;
+                    if (controller.enabled) controller.Move(move);
+                }
+
+                ScreenFader.SetAlpha(fade, fadeCurve.Evaluate(Mathf.Clamp01(t / autoFadeDuration)));
+                yield return null;
+            }
+
+            walked = walkDistance; // 아래 걷기 반복은 건너뜀
+        }
+
         while (walked < walkDistance)
         {
             float inputZ = Input.GetAxisRaw("Vertical");
@@ -150,6 +175,9 @@ public class ExitEventCube : MonoBehaviour
         MonoBehaviour[] scripts = player.GetComponents<MonoBehaviour>();
         foreach (MonoBehaviour script in scripts)
         {
+            // VR 리그·UI(머리 추적, 페이드 화면을 시야에 놓는 것)는 끄지 않음 — 끄면 VR에서 페이드가 안 보였음
+            if (script is IVRKeepEnabledDuringPause)
+                continue;
             if (script != null)
             {
                 script.enabled = enabled;
