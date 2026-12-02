@@ -54,6 +54,9 @@ public static class PlayerDeathDebug
         LastCatcher = enemy;
         Camera camera = enemy != null && enemy.Player != null
             ? enemy.Player.GetComponentInChildren<Camera>() : null;
+        // VR: 헤드셋에 그려지는 머리 카메라 (플레이어 아래 첫 카메라는 꺼진 손 아이템 카메라 등일 수 있음 — 그러면 점프스케어 없이 바로 죽었음)
+        VRPlayerRig rig = VRPlayerRig.Current;
+        if (rig != null && rig.IsPresenting && rig.HeadCamera != null) camera = rig.HeadCamera;
         if (camera == null) camera = Camera.main;
         if (enemy == null || camera == null || !camera.isActiveAndEnabled)
         {

@@ -14,9 +14,15 @@ public sealed class JumpscareStage
     public readonly EnemyBase Enemy;
     public readonly Animator Anim;
     public readonly Transform Face;
-    public readonly Vector3 Eye;
-    public readonly Quaternion BaseRotation;
-    public readonly Vector3 Forward;
+    /// <summary>눈 위치·정면 — 데스크톱은 연출 시작 때 고정, VR은 머리를 따라감(FollowHead).</summary>
+    public Vector3 Eye => eye;
+    public Quaternion BaseRotation => baseRotation;
+    public Vector3 Forward => baseRotation * Vector3.forward;
+    /// <summary>VR 연출 — 카메라(머리)를 스크립트로 움직이지 않고 괴물을 시선 앞으로 데려옴. 흔들림은 컨트롤러 진동으로.</summary>
+    public readonly bool VR;
+    private Vector3 eye;
+    private Quaternion baseRotation;
+    private float followYaw;
     public readonly float FloorY;
     public readonly float FaceDistance;
     public readonly float OriginalFov;
@@ -50,9 +56,10 @@ public sealed class JumpscareStage
         Monster = enemy.transform;
         Anim = enemy.Anim != null ? enemy.Anim : enemy.GetComponentInChildren<Animator>(true);
         Face = face;
-        Eye = eye;
-        BaseRotation = baseRotation;
-        Forward = baseRotation * Vector3.forward;
+        this.eye = eye;
+        this.baseRotation = baseRotation;
+        followYaw = baseRotation.eulerAngles.y;
+        VR = EnemyJumpscare.IsVRView(view);
         FloorY = floorY;
         FaceDistance = faceDistance;
         OriginalFov = view.fieldOfView;
@@ -60,7 +67,7 @@ public sealed class JumpscareStage
         facing = Monster.rotation; // EnemyJumpscare가 카메라를 보게 돌려 둔 방향
 
         audio = host.gameObject.AddComponent<AudioSource>();
-        audio.spatialBlend = 0f;
+        audio.spatialBlend = 0f; // (VR은 PlayScare에서 괴물 얼굴 위치 3D 소리로)
         audio.ignoreListenerPause = true;
 
         if (Anim != null)
@@ -305,10 +312,26 @@ public sealed class JumpscareStage
 
     public Vector3 CurrentEye => Eye + cameraOffset;
 
-    /// <summary>쓰러짐 등으로 눈 위치를 옮김 (복구는 EnemyJumpscare).</summary>
+    /// <summary>쓰러짐 등으로 눈 위치를 옮김 (복구는 EnemyJumpscare). VR은 머리를 옮길 수 없어 무시 — 괴물만 그 방향으로 놓임.</summary>
     public void SetCameraOffset(Vector3 worldOffset)
     {
-        cameraOffset = worldOffset;
+        cameraOffset = VR ? Vector3.zero : worldOffset;
+    }
+
+    /// <summary>VR: 매 프레임(연출 코루틴보다 먼저) 눈 = 실제 머리, 정면 = 머리 좌우 방향을 부드럽게 따라감 — 고개를 돌려도 괴물이 눈앞에.</summary>
+    public void FollowHead(float followDegreesPerSecond)
+    {
+        if (!VR || View == null)
+            return;
+        eye = View.transform.position;
+        Vector3 f = View.transform.forward;
+        f.y = 0f;
+        if (f.sqrMagnitude > 0.0001f)
+        {
+            float headYaw = Quaternion.LookRotation(f).eulerAngles.y;
+            followYaw = Mathf.MoveTowardsAngle(followYaw, headYaw, followDegreesPerSecond * Time.unscaledDeltaTime);
+        }
+        baseRotation = Quaternion.Euler(0f, followYaw, 0f);
     }
 
     /// <summary>weight만큼 target을 바라보고(0=처음 방향), euler(흔들림·기울임)를 더함.</summary>
@@ -316,6 +339,15 @@ public sealed class JumpscareStage
     {
         if (View == null)
             return;
+        if (VR)
+        {
+            // 머리는 건드리지 않음(추적이 덮어쓰고 멀미) — 흔들림 세기를 컨트롤러 진동으로
+            float strength = Mathf.Clamp01(euler.magnitude / 2.5f);
+            if (strength > 0.03f)
+                GameInput.Haptic(Mathf.Lerp(0.15f, 1f, strength), 0.05f);
+            EnemyJumpscare.ApplyFaceLight(FaceLight, CurrentEye, AnchorPoint);
+            return;
+        }
         Vector3 dir = target - CurrentEye;
         Quaternion look = dir.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(dir.normalized, Vector3.up) : BaseRotation;
         View.transform.SetPositionAndRotation(CurrentEye,
@@ -344,8 +376,24 @@ public sealed class JumpscareStage
     public void PlayScare(AudioClip clip, float volume = 0.8f)
     {
         AudioClip use = clip != null ? clip : Enemy.jumpscareSound;
-        if (use != null)
-            audio.PlayOneShot(use, volume);
+        if (use == null)
+            return;
+        if (VR)
+        {
+            // VR은 소리가 괴물 얼굴에서 나야 훨씬 무서움 — 얼굴에 붙은 3D 소스(가까워 거의 최대 볼륨)
+            var go = new GameObject("JumpscareVoice");
+            go.transform.SetParent(Face != null ? Face : Monster, false);
+            var src = go.AddComponent<AudioSource>();
+            src.spatialBlend = 1f;
+            src.minDistance = 1.5f;
+            src.maxDistance = 30f;
+            src.ignoreListenerPause = true;
+            src.PlayOneShot(use, volume * 1.2f);
+            Object.Destroy(go, use.length + 0.2f);
+            GameInput.Haptic(1f, 0.25f);
+            return;
+        }
+        audio.PlayOneShot(use, volume);
     }
 
     public void PlayOneShot(AudioClip clip, float volume = 1f)

@@ -119,6 +119,12 @@ public class PrologueDirector : MonoBehaviour
 
         // ① 갇힘 — 대사는 플레이어가 정문을 열어 보려 할 때 정문(SealedDoorInteract)이 띄움
 
+        // E1 철문은 처음엔 열려 있음 — 문 안쪽 대기실에 형체가 서 있다가 캠코더에 담기면 쾅 닫힘 (2026-12-03 사용자 요청)
+        if (steelDoor != null)
+        {
+            steelDoor.Blend = 0f;
+        }
+
         // ② E1 — 복도 A에 들어서면 (또는 시간 초과) 끝에 형체
         yield return WaitUntilOrTimeout(() => corridorAZone.HasFired, e1Timeout);
         Log("E1 캠코더 형체 (구역 진입=" + corridorAZone.HasFired + ")");
@@ -168,6 +174,7 @@ public class PrologueDirector : MonoBehaviour
     {
         bool seen = false;
         apparition.Seen += () => seen = true;
+        apparition.VanishWhenSeen = false; // 스스로 깜빡여 사라지지 않고, 철문이 쾅 닫히며 가려짐
         apparition.Show();
         SubtitleUI.ShowForDuration("나", "…? 방금 저 끝에서 뭐가 움직였는데.", 3f);
 
@@ -180,15 +187,37 @@ public class PrologueDirector : MonoBehaviour
         }
 
         yield return WaitUntilOrTimeout(() => seen, apparitionTimeout);
+
+        // 캠코더에 담기면(또는 시간 초과) 그 문이 쾅 닫히며 형체를 가림 — 맨눈으로도 문이 닫히는 게 보임
+        // (예전엔 형체가 깜빡이며 사라졌는데, VR은 화면을 눈에 대기 전에 사라져 못 봤음)
+        yield return new WaitForSeconds(seen ? 0.35f : 0f);
+        yield return SlamSteelDoor();
+        apparition.HideSilently();
         if (seen)
         {
-            yield return new WaitForSeconds(0.8f);
+            yield return new WaitForSeconds(0.6f);
             SubtitleUI.ShowForDuration("나", "…방금, 뭐였지?", 2.6f);
         }
-        else
+    }
+
+    // 열린 철문이 확 닫힘 (CutsceneDoorSwing 곡선: 앞부분 끼익 → 마지막 쾅, 쾅 소리는 문의 slamClip)
+    private IEnumerator SlamSteelDoor()
+    {
+        if (steelDoor == null || steelDoor.Blend >= 0.99f)
         {
-            apparition.HideSilently();
+            yield break;
         }
+
+        float from = steelDoor.Blend;
+        const float duration = 0.45f;
+        for (float t = 0f; t < duration; t += Time.deltaTime)
+        {
+            float k = t / duration;
+            steelDoor.Blend = Mathf.Lerp(from, 1f, k * k);
+            yield return null;
+        }
+
+        steelDoor.Blend = 1f;
     }
 
     private IEnumerator ShowCamcorderTip()

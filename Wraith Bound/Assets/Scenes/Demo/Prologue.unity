@@ -3353,7 +3353,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4024909794415405703, guid: 52128078cd99e4a4fb34b401a6e076cd, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 30.6
+      value: 32.9
       objectReference: {fileID: 0}
     - target: {fileID: 4024909794415405703, guid: 52128078cd99e4a4fb34b401a6e076cd, type: 3}
       propertyPath: m_LocalRotation.w
@@ -3499,6 +3499,7 @@ MonoBehaviour:
   seenSeconds: 0.9
   viewportMargin: 0.12
   focusPoint: {fileID: 680150790}
+  handheldLensHalfAngle: 22
 --- !u!1001 &240249821
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -8627,6 +8628,11 @@ MonoBehaviour:
   silenceBeforeGroan: 1.5
   groanBeforeRed: 1.1
   stepInterval: 0.62
+  darkApproachSeconds: 4
+  darkStopDistance: 2.5
+  voiceGap: {x: 2.2, y: 4}
+  soundMaxDistance: 45
+  flashRevealDistance: 11
   stepClips:
   - {fileID: 8300000, guid: 2389f804f3d523c49b59b0abc9d47fbb, type: 3}
   - {fileID: 8300000, guid: 5b295a2de45f0954aab4a11774868579, type: 3}
@@ -11171,7 +11177,7 @@ Transform:
   m_GameObject: {fileID: 680150789}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1.45, z: 0}
+  m_LocalPosition: {x: 0, y: 0.75, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -21806,7 +21812,7 @@ MonoBehaviour:
     m_RotationOrder: 4
   audioSource: {fileID: 1345517459}
   creakClip: {fileID: 0}
-  slamClip: {fileID: 0}
+  slamClip: {fileID: 8300000, guid: d1783a70f15a9e74fab6c260ec4e3866, type: 3}
   slamVolume: 1.2
   slamTriggerClosed: 0.6
   windClip: {fileID: 0}
@@ -26456,7 +26462,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3650951505023850637, guid: 4dd78a18b005314408714c9fc6d77dcf, type: 3}
       propertyPath: onlySteps.Array.size
-      value: 5
+      value: 6
       objectReference: {fileID: 0}
     - target: {fileID: 3650951505023850637, guid: 4dd78a18b005314408714c9fc6d77dcf, type: 3}
       propertyPath: 'onlySteps.Array.data[0]'
@@ -26468,14 +26474,18 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3650951505023850637, guid: 4dd78a18b005314408714c9fc6d77dcf, type: 3}
       propertyPath: 'onlySteps.Array.data[2]'
-      value: 8
+      value: 10
       objectReference: {fileID: 0}
     - target: {fileID: 3650951505023850637, guid: 4dd78a18b005314408714c9fc6d77dcf, type: 3}
       propertyPath: 'onlySteps.Array.data[3]'
-      value: 9
+      value: 8
       objectReference: {fileID: 0}
     - target: {fileID: 3650951505023850637, guid: 4dd78a18b005314408714c9fc6d77dcf, type: 3}
       propertyPath: 'onlySteps.Array.data[4]'
+      value: 9
+      objectReference: {fileID: 0}
+    - target: {fileID: 3650951505023850637, guid: 4dd78a18b005314408714c9fc6d77dcf, type: 3}
+      propertyPath: 'onlySteps.Array.data[5]'
       value: 13
       objectReference: {fileID: 0}
     - target: {fileID: 3901732497028491143, guid: 4dd78a18b005314408714c9fc6d77dcf, type: 3}

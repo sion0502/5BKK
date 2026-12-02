@@ -16,6 +16,19 @@ public sealed class EnemyJumpscare : MonoBehaviour
     float blackout;
     bool finished;
     JumpscareStage stage;
+    bool vr;
+    GameObject vrBlackout;
+    Material vrBlackoutMat;
+
+    /// <summary>VR 연출에서 괴물 정면이 머리 방향을 따라가는 빠르기(도/초) — 고개를 돌려 피할 수 없게.</summary>
+    const float VRFollowDegreesPerSecond = 160f;
+
+    /// <summary>이 카메라가 지금 헤드셋에 그려지는 VR 머리 카메라인지.</summary>
+    public static bool IsVRView(Camera camera)
+    {
+        VRPlayerRig rig = VRPlayerRig.Current;
+        return camera != null && rig != null && rig.IsPresenting && rig.HeadCamera == camera;
+    }
 
     static readonly Color FaceLightColor = new Color(0.78f, 0.84f, 1f);
     const float FaceSurfaceBrightness = 0.3f;
@@ -37,8 +50,19 @@ public sealed class EnemyJumpscare : MonoBehaviour
     /// <summary>전용 연출의 암전 컷 (0~1, OnGUI 검은 막).</summary>
     public void SetBlackout(float alpha) => blackout = Mathf.Clamp01(alpha);
 
+    /// <summary>
+    /// 설정하면 연출(돌진·얼굴)이 끝난 순간 이것만 부르고 끝냄 — 사망 처리(KeepViewAfterJumpscare·게임오버)·카메라 복구를 안 함.
+    /// 프롤로그 고정 사망(PrologueDeathSequence)이 본편과 같은 점프스케어를 쓰고 바로 허브로 넘어가려고 씀 (2026-12-03).
+    /// </summary>
+    public System.Action CustomFinish;
+
     public void Play(EnemyBase enemy, Camera camera)
     {
+        // VR (2026-12-03): 넘겨받은 카메라가 무엇이든 헤드셋에 그려지는 머리 카메라로 — 시선을 돌리지 않고 괴물을 시선 앞으로 데려옴
+        VRPlayerRig rig = VRPlayerRig.Current;
+        if (rig != null && rig.IsPresenting && rig.HeadCamera != null)
+            camera = rig.HeadCamera;
+        vr = IsVRView(camera);
         view = camera;
         monster = enemy.transform;
         cameraPosition = view.transform.position;
@@ -67,7 +91,17 @@ public sealed class EnemyJumpscare : MonoBehaviour
             toFace = cameraRotation * Vector3.forward;
         Quaternion scareRotation = Quaternion.LookRotation(toFace.normalized, Vector3.up);
 
-        float turnTime = 0f;
+        if (vr)
+        {
+            // 고개를 돌리게 하지 않음 — 지금 보는 방향(좌우)이 연출 정면
+            Vector3 look = view.transform.forward;
+            look.y = 0f;
+            if (look.sqrMagnitude > 0.0001f)
+                scareRotation = Quaternion.LookRotation(look.normalized, Vector3.up);
+            cameraPosition = view.transform.position;
+        }
+
+        float turnTime = vr ? 1f : 0f;
         while (turnTime < 0.14f && view != null && monster != null)
         {
             view.transform.rotation = Quaternion.Slerp(cameraRotation, scareRotation,
@@ -78,11 +112,18 @@ public sealed class EnemyJumpscare : MonoBehaviour
         if (view == null || monster == null)
         {
             finished = true;
+            if (CustomFinish != null)
+            {
+                CustomFinish();
+                yield break;
+            }
+
             PlayerDeathDebug.TriggerDeath();
             yield break;
         }
 
-        view.transform.rotation = scareRotation;
+        if (!vr)
+            view.transform.rotation = scareRotation;
         Vector3 forward = scareRotation * Vector3.forward;
         FaceCamera(monster, forward);
         Vector3 faceWorld = monster.TransformPoint(faceOffset);
@@ -120,14 +161,36 @@ public sealed class EnemyJumpscare : MonoBehaviour
 
         float duration = Mathf.Clamp(enemy.jumpscareDuration, 0.3f, 2f);
         float elapsed = custom != null && custom.isActiveAndEnabled ? duration : 0f;
+        float vrYaw = scareRotation.eulerAngles.y;
         while (elapsed < duration && view != null && monster != null)
         {
+            if (vr)
+            {
+                // 머리를 따라감 — 위치·정면만 갱신, 카메라는 그대로
+                cameraPosition = view.transform.position;
+                Vector3 hf = view.transform.forward;
+                hf.y = 0f;
+                if (hf.sqrMagnitude > 0.0001f)
+                    vrYaw = Mathf.MoveTowardsAngle(vrYaw, Quaternion.LookRotation(hf).eulerAngles.y, VRFollowDegreesPerSecond * Time.unscaledDeltaTime);
+                scareRotation = Quaternion.Euler(0f, vrYaw, 0f);
+                forward = scareRotation * Vector3.forward;
+                FaceCamera(monster, forward);
+                rotatedOffset = monster.TransformVector(faceOffset);
+            }
+
             float lunge = Mathf.Clamp01(elapsed / 0.16f);
             float distance = Mathf.Lerp(faceDistance + 1.15f, faceDistance,
                 1f - Mathf.Pow(1f - lunge, 3f));
             monster.position = cameraPosition + forward * distance - rotatedOffset;
             ApplyFaceLight(faceLight, cameraPosition, cameraPosition + forward * distance);
             float shake = Mathf.Sin(Mathf.Clamp01(elapsed / duration) * Mathf.PI);
+            if (vr)
+            {
+                GameInput.Haptic(Mathf.Lerp(0.2f, 1f, shake), 0.05f);
+                elapsed += Time.unscaledDeltaTime;
+                yield return null;
+                continue;
+            }
             view.transform.SetPositionAndRotation(cameraPosition,
                 scareRotation * Quaternion.Euler(
                     Mathf.Sin(elapsed * 83f) * shake * 1.2f,
@@ -136,6 +199,13 @@ public sealed class EnemyJumpscare : MonoBehaviour
             view.fieldOfView = Mathf.Lerp(originalFov, 48f, lunge);
             elapsed += Time.unscaledDeltaTime;
             yield return null;
+        }
+
+        if (CustomFinish != null)
+        {
+            finished = true;
+            CustomFinish();
+            yield break;
         }
 
         if (faceLight != null)
@@ -327,6 +397,57 @@ public sealed class EnemyJumpscare : MonoBehaviour
         return Mathf.Max(0.55f, -nearestSurface + view.nearClipPlane + 0.22f);
     }
 
+    void Update()
+    {
+        // VR: 전용 연출 코루틴보다 먼저 눈·정면을 실제 머리로
+        if (stage != null && vr)
+            stage.FollowHead(VRFollowDegreesPerSecond);
+        UpdateVRBlackout();
+    }
+
+    /// <summary>VR은 OnGUI가 헤드셋에 안 그려짐 → 머리 카메라 바로 앞 검은 판으로 암전.</summary>
+    void UpdateVRBlackout()
+    {
+        if (!vr || view == null)
+        {
+            if (vrBlackout != null)
+                vrBlackout.SetActive(false);
+            return;
+        }
+
+        if (blackout <= 0f)
+        {
+            if (vrBlackout != null)
+                vrBlackout.SetActive(false);
+            return;
+        }
+
+        if (vrBlackout == null)
+        {
+            vrBlackout = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            vrBlackout.name = "VR_JumpscareBlackout";
+            Destroy(vrBlackout.GetComponent<Collider>());
+            vrBlackoutMat = new Material(Shader.Find("Sprites/Default"));
+            vrBlackoutMat.renderQueue = 5000;
+            var r = vrBlackout.GetComponent<MeshRenderer>();
+            r.sharedMaterial = vrBlackoutMat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            vrBlackout.layer = 0;
+        }
+
+        vrBlackout.SetActive(true);
+        Transform t = vrBlackout.transform;
+        if (t.parent != view.transform)
+        {
+            t.SetParent(view.transform, false);
+            t.localPosition = new Vector3(0f, 0f, Mathf.Max(0.06f, view.nearClipPlane + 0.02f));
+            t.localRotation = Quaternion.identity;
+            t.localScale = new Vector3(1f, 1f, 1f);
+        }
+        vrBlackoutMat.color = new Color(0f, 0f, 0f, blackout);
+    }
+
     void LateUpdate()
     {
         // Animator가 포즈를 쓴 뒤에 전용 연출의 뼈 보정을 덧씌움
@@ -337,8 +458,11 @@ public sealed class EnemyJumpscare : MonoBehaviour
     {
         if (view != null)
         {
-            view.transform.SetPositionAndRotation(cameraPosition, cameraRotation);
-            view.fieldOfView = originalFov;
+            if (!vr) // VR 머리는 추적이 맡음
+            {
+                view.transform.SetPositionAndRotation(cameraPosition, cameraRotation);
+                view.fieldOfView = originalFov;
+            }
             view.nearClipPlane = originalNearClip;
         }
 
@@ -371,10 +495,17 @@ public sealed class EnemyJumpscare : MonoBehaviour
         }
         if (view != null)
         {
-            view.transform.SetPositionAndRotation(cameraPosition, cameraRotation);
-            view.fieldOfView = originalFov;
+            if (!vr)
+            {
+                view.transform.SetPositionAndRotation(cameraPosition, cameraRotation);
+                view.fieldOfView = originalFov;
+            }
             view.nearClipPlane = originalNearClip;
         }
+        if (vrBlackout != null)
+            Destroy(vrBlackout);
+        if (vrBlackoutMat != null)
+            Destroy(vrBlackoutMat);
         if (monster != null)
             monster.SetPositionAndRotation(monsterPosition, monsterRotation);
         if (!finished && gameObject.scene.isLoaded && PlayerDeathDebug.IsDying)

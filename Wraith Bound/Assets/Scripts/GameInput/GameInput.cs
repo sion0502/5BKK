@@ -30,6 +30,26 @@ public static class GameInput
     /// <summary>헤드셋이 실제로 켜져 있는지 (Link 연결 + XR 초기화).</summary>
     public static bool XRActive => UnityEngine.XR.XRSettings.isDeviceActive;
 
+    /// <summary>
+    /// 두 손 컨트롤러 진동 (세기 0~1, 초). VR이 아니거나 진동을 못 하는 장치면 아무것도 안 함.
+    /// 점프스케어 흔들림을 VR에선 화면 대신 진동으로 (2026-12-03).
+    /// </summary>
+    public static void Haptic(float amplitude, float seconds, bool left = true, bool right = true)
+    {
+        if (!XRActive)
+            return;
+        amplitude = Mathf.Clamp01(amplitude);
+        if (left) SendHaptic(UnityEngine.XR.XRNode.LeftHand, amplitude, seconds);
+        if (right) SendHaptic(UnityEngine.XR.XRNode.RightHand, amplitude, seconds);
+    }
+
+    private static void SendHaptic(UnityEngine.XR.XRNode node, float amplitude, float seconds)
+    {
+        UnityEngine.XR.InputDevice device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
+        if (device.isValid && device.TryGetHapticCapabilities(out UnityEngine.XR.HapticCapabilities caps) && caps.supportsImpulse)
+            device.SendHapticImpulse(0, amplitude, seconds);
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
     {
@@ -329,6 +349,17 @@ public static class GameInput
     static int turnFrame = -1;
     static int turnStep;
     static bool turnLatched;
+
+    /// <summary>마우스 휠 한 칸만 (+1/−1/0) — 오른쪽 스틱은 안 봄. 인벤토리 칸 넘기기용
+    /// (2026-12-03 사용자 요청: VR에서 오른쪽 스틱 위아래로 손 아이템이 바뀌는 것 삭제 — 스틱 위아래는 캠코더 줌·UI 스크롤만).</summary>
+    public static int MouseScrollStep
+    {
+        get
+        {
+            float wheel = Input.mouseScrollDelta.y;
+            return wheel > 0.01f ? 1 : wheel < -0.01f ? -1 : 0;
+        }
+    }
 
     /// <summary>캠코더 줌처럼 휠 양이 필요한 곳 — 마우스는 원래 값, 스틱 한 칸은 1.</summary>
     public static float ScrollAmount

@@ -44,6 +44,7 @@ public class GameOverScreen : MonoBehaviour
     private GameOverButton hubButton;
     private bool stopped;
     private bool leaving;
+    private GameOverVRStage vrStage;
 
     public static GameOverScreen Show(float survivalSeconds)
     {
@@ -98,6 +99,12 @@ public class GameOverScreen : MonoBehaviour
 
     private void Build()
     {
+        if (GameOverVRStage.ShouldUse)
+        {
+            BuildVR();
+            return;
+        }
+
         Canvas canvas = MenuUIUtility.CreateOverlayCanvas("GameOverCanvas", SortingOrder, transform);
         var root = (RectTransform)canvas.transform;
 
@@ -120,6 +127,39 @@ public class GameOverScreen : MonoBehaviour
         fadeGroup = fade.gameObject.AddComponent<CanvasGroup>();
         fadeGroup.alpha = 0f;
         fadeGroup.blocksRaycasts = false;
+    }
+
+    /// <summary>
+    /// VR (2026-12-03): 같은 구성품을 두 캔버스로 나눠 공간에 고정 — 바닥에 쓰러진 캠코더의 LCD(떨어진 시점 화면·캠코더 HUD·노이즈)와
+    /// 눈앞 공중의 선택지 판(SIGNAL LOST·제목·생존 시간·선택지). 배치는 GameOverVRStage. 연출 순서(Sequence)는 데스크톱과 같음.
+    /// </summary>
+    private void BuildVR()
+    {
+        Canvas lcd = MenuUIUtility.CreateOverlayCanvas("GameOverVR_LCD", SortingOrder, transform);
+        var lcdRoot = (RectTransform)lcd.transform;
+        MenuUIUtility.CreateFullScreenPanel(lcdRoot, Color.black, "Background");
+        RectTransform content = CreateStretch("Content", lcdRoot);
+        BuildFeed(content);
+        BuildHud(content);
+        RectTransform overlay = CreateStretch("TapeOverlay", lcdRoot);
+        effects = gameObject.AddComponent<GameOverTapeEffects>();
+        effects.Build(overlay, content);
+
+        RectTransform fade = CreateStretch("Fade", lcdRoot);
+        var fadeImage = fade.gameObject.AddComponent<Image>();
+        fadeImage.color = Color.black;
+        fadeImage.raycastTarget = false;
+        fadeGroup = fade.gameObject.AddComponent<CanvasGroup>();
+        fadeGroup.alpha = 0f;
+        fadeGroup.blocksRaycasts = false;
+
+        Canvas menu = MenuUIUtility.CreateOverlayCanvas("GameOverVR_Menu", SortingOrder, transform);
+        RectTransform menuContent = CreateStretch("Content", (RectTransform)menu.transform);
+        BuildCenter(menuContent);
+        BuildMenu(menuContent);
+
+        vrStage = gameObject.AddComponent<GameOverVRStage>();
+        vrStage.Setup(lcd, menu);
     }
 
     // 떨어진 캠코더 화면 + 깨진 액정. 카메라를 못 만들면(메인 카메라 없음) 검은 배경 그대로
@@ -355,7 +395,11 @@ public class GameOverScreen : MonoBehaviour
     {
         effects.SetBaseStrength(1f);
         effects.Burst(1f, 0.6f);
-        yield return Fade(a => fadeGroup.alpha = a, 0f, 1f, 0.45f);
+        yield return Fade(a =>
+        {
+            fadeGroup.alpha = a;
+            if (vrStage != null) vrStage.SetFade(a); // VR: 머리 앞 검은 판으로 시야 전체 암전
+        }, 0f, 1f, 0.45f);
         load();
     }
 

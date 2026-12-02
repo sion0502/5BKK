@@ -17,6 +17,15 @@ public class VRUiPointer : MonoBehaviour, IVRKeepEnabledDuringPause
 {
     [SerializeField] private float maxDistance = 6f;
     [SerializeField] private Color laserColor = new Color(1f, 0.85f, 0.45f, 0.8f);
+    [Tooltip("ShowIdleLaser일 때 UI를 안 가리키는 동안의 레이저 색·길이")]
+    [SerializeField] private Color idleLaserColor = new Color(0.9f, 0.9f, 0.95f, 0.35f);
+    [SerializeField] private float idleLaserLength = 2.5f;
+
+    /// <summary>
+    /// 켜면 UI를 안 가리킬 때도 레이저를 흐리게 보여 줌 — 평소엔 손 레이저(VRPlayerRig)가 따로 보이지만,
+    /// 세상을 안 그리는 VR 게임오버(GameOverVRStage)에선 그 레이저가 안 보여 어디를 가리키는지 몰랐음 (2026-12-03).
+    /// </summary>
+    public static bool ShowIdleLaser;
 
     public bool IsPointingUi { get; private set; }
 
@@ -95,7 +104,10 @@ public class VRUiPointer : MonoBehaviour, IVRKeepEnabledDuringPause
         eventData.pointerCurrentRaycast = best;
         GameObject target = found ? best.gameObject : null;
         SetHover(target);
-        DrawLaser(found ? best.worldPosition : Vector3.zero, found);
+        if (!found && ShowIdleLaser)
+            DrawLaser(rig.RightAim.position + rig.RightAim.forward * idleLaserLength * Mathf.Abs(rig.TrackingSpace.lossyScale.y), true, idleLaserColor);
+        else
+            DrawLaser(found ? best.worldPosition : Vector3.zero, found, laserColor);
 
         if (!found) return;
 
@@ -145,15 +157,15 @@ public class VRUiPointer : MonoBehaviour, IVRKeepEnabledDuringPause
         eventData.pointerPress = null;
     }
 
-    private void DrawLaser(Vector3 end, bool on)
+    private void DrawLaser(Vector3 end, bool on, Color color)
     {
         laser.enabled = on;
         if (!on) return;
         Vector3 start = rig.RightAim.position;
         laser.SetPosition(0, start);
         laser.SetPosition(1, end);
-        laser.startColor = laserColor;
-        laser.endColor = laserColor;
+        laser.startColor = color;
+        laser.endColor = color;
     }
 
     private void OnDisable()

@@ -37,12 +37,19 @@ public class PrologueDeathSequence : MonoBehaviour
     private IEnumerator Run(PrologueNurse nurse, bool deadEnd, Vector3 doorPoint)
     {
         GameObject player = GameObject.FindWithTag("Player");
-        Camera cam = player.GetComponentInChildren<Camera>();
+
+        // 숨은 채 잡히면(추격 중 트롤리 밑으로 숨음 등) 숨는 곳에서 끌려 나온 뒤 덮침 (2026-12-03 버그:
+        // 카메라가 트롤리 밑에 있는 채로 연출이 돌아 간호사가 트롤리에 가려져 점프스케어가 안 보였음)
+        yield return PullOutOfHiding(player);
+
+        VRPlayerRig rig = VRPlayerRig.Current;
+        bool vr = rig != null && rig.IsPresenting && rig.HeadCamera != null;
+        Camera cam = vr ? rig.HeadCamera : player.GetComponentInChildren<Camera>();
         PlayerControlLock.Lock(player); // 씬을 떠나므로 복구 안 함
 
         PlayerChaseEffectController chase = player.GetComponent<PlayerChaseEffectController>();
 
-        if (deadEnd)
+        if (deadEnd && !vr)
         {
             // 문 쪽을 보며 손잡이를 잡아당김 — 크리처는 뒤에서 천천히 다가옴
             nurse.SetChaseSpeed(1.6f);
@@ -66,6 +73,20 @@ public class PrologueDeathSequence : MonoBehaviour
             cam.transform.localRotation = baseRot;
         }
 
+        if (deadEnd && vr)
+        {
+            // VR: 시야를 흔들지 않고 덜컹 소리·대사만 (점프스케어는 아래 공용 EnemyJumpscare가 VR로 — 괴물이 시선 앞으로 옴)
+            nurse.SetChaseSpeed(1.6f);
+            SubtitleUI.ShowForDuration("나", deadEndLine, rattleDuration + 0.6f);
+            if (audioSource != null && rattleClip != null)
+            {
+                audioSource.PlayOneShot(rattleClip);
+            }
+
+            GameInput.Haptic(0.4f, 0.3f, false, true);
+            yield return new WaitForSeconds(rattleDuration);
+        }
+
         // 바로 등 뒤에 붙여 덮치게
         Vector3 toPlayer = player.transform.position - nurse.transform.position;
         toPlayer.y = 0f;
@@ -75,6 +96,35 @@ public class PrologueDeathSequence : MonoBehaviour
         nurse.FaceTowards(player.transform.position);
 
         SubtitleUI.Clear();
+
+        // 본편과 같은 간호사 점프스케어(EnemyJumpscare + NurseJumpscare 전용 연출) — 끝나면 게임오버 대신 암전·허브
+        // (2026-12-03 사용자 '프롤로그에선 잡혀 죽으면 점프스케어가 안 나옴': 예전 자체 연출은 어두운 복도에서 고개만 돌려
+        //  간호사가 거의 안 보였음)
+        EnemyBase enemy = nurse.GetComponent<EnemyBase>();
+        if (enemy != null)
+        {
+            nurse.Stop(); // 추격 중 SetDestination이 꺼진 에이전트에 불리지 않게
+            if (chase != null)
+            {
+                chase.PlayDetectionBurst();
+            }
+
+            bool done = false;
+            EnemyJumpscare scare = new GameObject("Prologue Jumpscare").AddComponent<EnemyJumpscare>();
+            scare.CustomFinish = () => done = true;
+            scare.Play(enemy, cam);
+            float timeout = 0f;
+            while (!done && timeout < 6f)
+            {
+                timeout += Time.unscaledDeltaTime;
+                yield return null;
+            }
+
+            yield return Finish();
+            yield break;
+        }
+
+        // (적 컴포넌트가 없을 때만) 예전 자체 연출
         yield return TurnTo(player, cam, nurse.EyePoint.position, turnDuration);
         nurse.PlayAttack();
         if (chase != null)
@@ -87,7 +137,6 @@ public class PrologueDeathSequence : MonoBehaviour
             audioSource.PlayOneShot(jumpscareClip);
         }
 
-        // 덮치는 순간: 시야 확 좁힘 + 흔들림
         float startFov = cam.fieldOfView;
         for (float t = 0f; t < 0.55f; t += Time.deltaTime)
         {
@@ -97,11 +146,53 @@ public class PrologueDeathSequence : MonoBehaviour
             yield return null;
         }
 
+        yield return Finish();
+    }
+
+    private IEnumerator Finish()
+    {
         CutsceneBlackScreen.CreateRuntime(5100, 1f); // 순간 암전
         yield return new WaitForSecondsRealtime(1.4f);
         TraitProgress.Add(TraitCatalog.Deaths); // 프롤로그 사망도 누적 사망 수에 (기 해금)
         HubArrival.FromPrologue = true; // 허브에서 바닥에 쓰러져 있다 깨어나는 연출
         SceneManager.LoadScene(hubSceneName);
+    }
+
+    /// <summary>숨어 있으면 숨는 곳의 원래 나오기 동작(PlayerHidingController.ExitHidingRoutine, 0.5초)으로 꺼냄.</summary>
+    private static IEnumerator PullOutOfHiding(GameObject player)
+    {
+        PlayerHidingController hiding = player.GetComponent<PlayerHidingController>();
+        if (hiding == null)
+        {
+            yield break;
+        }
+
+        float wait = 0f;
+        while (hiding.IsTransitioning && wait < 1f) // 들어가는 중이면 끝날 때까지
+        {
+            wait += Time.deltaTime;
+            yield return null;
+        }
+
+        if (!hiding.isHiding)
+        {
+            yield break;
+        }
+
+        var exit = typeof(PlayerHidingController).GetMethod("ExitHidingRoutine",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        if (exit == null)
+        {
+            yield break;
+        }
+
+        hiding.StartCoroutine((IEnumerator)exit.Invoke(hiding, null));
+        wait = 0f;
+        while (hiding.isHiding && wait < 1.5f)
+        {
+            wait += Time.deltaTime;
+            yield return null;
+        }
     }
 
     private static IEnumerator TurnTo(GameObject player, Camera cam, Vector3 point, float duration)

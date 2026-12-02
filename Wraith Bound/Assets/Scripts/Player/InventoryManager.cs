@@ -702,7 +702,7 @@ public class InventoryManager : MonoBehaviour
             return;
         }
 
-        int wheel = GameInput.ScrollStep;
+        int wheel = GameInput.MouseScrollStep; // 오른쪽 스틱으로는 칸을 안 넘김 (VR은 왼손 인벤토리로 고름)
         if (wheel > 0) ChangeSelectedSlot(-1);
         else if (wheel < 0) ChangeSelectedSlot(1);
 

@@ -184,8 +184,19 @@ public class HubAwakening : MonoBehaviour
         }
 
         SetView(yaw, camRestLocal.y, 2f, 0f);
-        cam.transform.localPosition = camRestLocal;
-        PlayerControlLock.SyncMouseLookPitch(cam, 2f);
+        if (VRTutorialContent.IsVR)
+        {
+            // 프롤로그 끝에서 실제로 뒤돌아본 채 넘어와도 시야를 방 정면(깨어난 방향)으로 맞춤 (2026-12-02 사용자 요청)
+            if (VRPlayerRig.Current != null)
+            {
+                VRPlayerRig.Current.Recenter();
+            }
+        }
+        else
+        {
+            cam.transform.localPosition = camRestLocal;
+            PlayerControlLock.SyncMouseLookPitch(cam, 2f);
+        }
         controlLock.Release();
         foreach (GameObject go in hideDuringWake)
         {
@@ -204,6 +215,15 @@ public class HubAwakening : MonoBehaviour
 
     private void SetView(float yaw, float eyeHeight, float pitch, float roll)
     {
+        // VR: 머리 카메라는 헤드셋 추적이 움직이므로 건드리지 않음 (2026-12-02 버그) — 여기서 '누운 자세'를 매 프레임 써 넣으면
+        // 렌더 직전에 추적이 덮어써 화면은 멀쩡하지만, 그 사이 VR UI(VRUiBridge)가 가짜 자세(바닥 0.25m·천장 응시) 기준으로
+        // 자막 판을 놓아 시야 밖에 떠 대사가 안 보였고, 리그의 자동 재정렬(Recenter)도 가짜 방향으로 맞춰 시점이 어긋났음.
+        // 몸 방향도 고정(둘러보기를 몸 회전으로 하면 세상이 도는 멀미) — 눈꺼풀·암전·소리·대사만.
+        if (VRTutorialContent.IsVR)
+        {
+            return;
+        }
+
         player.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         cam.transform.localPosition = new Vector3(camRestLocal.x, eyeHeight, camRestLocal.z * (eyeHeight / Mathf.Max(0.01f, camRestLocal.y)));
         cam.transform.localRotation = Quaternion.Euler(pitch, 0f, roll);

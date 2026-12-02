@@ -61,10 +61,19 @@ public class VRUiBridge : MonoBehaviour, IVRKeepEnabledDuringPause
 
     public Camera UiCamera => uiCamera;
 
+    /// <summary>
+    /// 이 변환기가 옮기지 않는, 처음부터 공간에 놓인 월드 캔버스 중 레이저로 누를 수 있어야 하는 것
+    /// (VR 게임오버 선택지 판 — GameOverVRStage가 등록/해제).
+    /// </summary>
+    public static readonly HashSet<Canvas> ExtraPointerCanvases = new();
+
     /// <summary>지금 보이는(숨김 아님·켜짐) VR 판 캔버스들 — 레이저 클릭(VRUiPointer)용.</summary>
     public void GetVisibleCanvases(List<Canvas> into)
     {
         into.Clear();
+        ExtraPointerCanvases.RemoveWhere(c => c == null);
+        foreach (var c in ExtraPointerCanvases)
+            if (c.enabled && c.gameObject.activeInHierarchy) into.Add(c);
         foreach (var entry in entries.Values)
         {
             if (entry.canvas == null || entry.kind == Kind.Hidden) continue;

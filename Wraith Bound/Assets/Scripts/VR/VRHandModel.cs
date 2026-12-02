@@ -49,6 +49,8 @@ public class VRHandModel : MonoBehaviour, IVRKeepEnabledDuringPause
     private readonly System.Collections.Generic.List<Renderer> rendererBuffer = new();
 
     public bool IsReady => poser != null;
+    /// <summary>손 모델 오브젝트 (에셋이 없어 임시 블록 손이면 null) — VR 게임오버가 손만 보이게 레이어를 바꿈.</summary>
+    public GameObject Instance => instance;
     public Transform RightPalm => rightPalm;
     public Transform LeftPalm => leftPalm;
 
