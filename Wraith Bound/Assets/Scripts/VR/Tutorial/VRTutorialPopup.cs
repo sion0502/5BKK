@@ -86,6 +86,24 @@ public class VRTutorialPopup : MonoBehaviour
         message.richText = true;
         message.lineSpacing = 8f;
 
+        // 설명이 칸보다 길면 창을 그만큼 늘림 (2026-12-03: 부적 팁 6줄이 그림 있는 팝업의 3줄 칸을 뚫고 나갔음)
+        float need = message.GetPreferredValues(entry.message, size.x - 120f, 0f).y + 16f;
+        if (need > messageHeight)
+        {
+            float grow = need - messageHeight;
+            size.y += grow;
+            content.sizeDelta = size;
+            foreach (RectTransform child in content)
+            {
+                if (child.anchorMin != child.anchorMax) continue; // 창을 꽉 채우는 장식(테두리·연기)은 창과 같이 늘어남
+                child.anchoredPosition += new Vector2(0f, grow * 0.5f); // 위쪽 기준 요소들은 위로
+            }
+            var mrt = message.rectTransform;
+            mrt.sizeDelta = new Vector2(mrt.sizeDelta.x, need);
+            mrt.anchoredPosition -= new Vector2(0f, grow * 0.5f); // 설명 칸 윗변은 그대로, 아래로 늘어남
+            top = size.y * 0.5f;
+        }
+
         float buttonY = -top + 60f;
         if (onSkip != null)
         {
