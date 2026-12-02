@@ -227,7 +227,8 @@ public class PrologueDirector : MonoBehaviour
         }
     }
 
-    // 괴물은 아직 안 보임 — 복도 끝 철문이 쾅 열리는 소리 + 대사
+    // 괴물은 아직 안 보임 — 복도 끝 소리 + 대사. 철문은 아직 닫힌 채 (2026-12-02 사용자 요청:
+    // 예전엔 소리와 함께 철문이 열려 있어 '안 나왔는데 문만 열림' → 간호사가 실제로 나올 때 OpenSteelDoor)
     private IEnumerator RunSoundCue()
     {
         if (e2AudioSource != null && e2Clip != null)
@@ -235,16 +236,27 @@ public class PrologueDirector : MonoBehaviour
             e2AudioSource.PlayOneShot(e2Clip);
         }
 
+        yield return new WaitForSeconds(0.9f);
+        SubtitleUI.ShowForDuration("나", "이게 무슨 소리지…?! 당장 숨어야 해.", 3.2f);
+    }
+
+    // 간호사가 대기실에서 나오는 순간 철문이 쾅 열림 (1=닫힘 → 0=열림, 곡선상 처음에 확 열림) — 이미 열려 있으면 바로
+    private IEnumerator OpenSteelDoor()
+    {
+        if (steelDoor == null || steelDoor.Blend <= 0.01f)
+        {
+            yield break;
+        }
+
+        float from = steelDoor.Blend;
         for (float t = 0f; t < 0.5f; t += Time.deltaTime)
         {
-            steelDoor.Blend = 1f - t / 0.5f; // 1=닫힘 → 0=열림 (곡선상 처음에 확 열림)
+            steelDoor.Blend = from * (1f - t / 0.5f);
             yield return null;
         }
 
-        steelDoor.Blend = 0f; // 추격 연출은 없음 — 괴물이 아직 플레이어를 못 봄
-
-        yield return new WaitForSeconds(0.4f);
-        SubtitleUI.ShowForDuration("나", "이게 무슨 소리지…?! 당장 숨어야 해.", 3.2f);
+        steelDoor.Blend = 0f;
+        yield return new WaitForSeconds(0.15f);
     }
 
     // ⑤ 숨을 때까지 기다림 → 숨으면 간호사가 병실로 들어와 트롤리 앞에서 두리번거린 뒤 들어온 쪽으로 돌아 나감(true)
@@ -268,6 +280,7 @@ public class PrologueDirector : MonoBehaviour
         if (!PlayerHidden)
         {
             Log("제때 숨지 않음");
+            yield return OpenSteelDoor();
             nurse.Appear(nurseSpawn.position, nurseSpawn.rotation);
             StartChase();
             done(false);
@@ -276,6 +289,7 @@ public class PrologueDirector : MonoBehaviour
 
         yield return new WaitForSeconds(hiddenToAppearDelay);
         ForceOpen(wardDoor);
+        yield return OpenSteelDoor();
         nurse.Appear(nurseSpawn.position, nurseSpawn.rotation);
 
         var route = new System.Collections.Generic.List<Transform> { corridorAMid, wardEntrance, hidePassStart, hidePassFront };
@@ -379,6 +393,23 @@ public class PrologueDirector : MonoBehaviour
         foreach (ItemObject item in FindObjectsByType<ItemObject>(FindObjectsSortMode.None))
         {
             if (item.itemData == null || (keyData != null ? item.itemData != keyData : !item.itemData.name.Contains("Key")))
+            {
+                continue;
+            }
+
+            float d = Vector3.Distance(item.transform.position, near);
+            if (d < bestDist)
+            {
+                bestDist = d;
+                best = item.gameObject;
+            }
+        }
+
+        // 씬의 병실 열쇠(World_Key (병실))는 ItemObject가 아니라 InteractableItem이라 위에서 못 찾아 강조가 안 됐음 (2026-12-02)
+        foreach (InteractableItem item in FindObjectsByType<InteractableItem>(FindObjectsSortMode.None))
+        {
+            if (!item.TryGetItemData(out Items data) || data == null
+                || (keyData != null ? data != keyData : !data.name.Contains("Key")))
             {
                 continue;
             }

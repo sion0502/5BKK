@@ -176,6 +176,12 @@ public class VRWristStatus : MonoBehaviour, IVRKeepEnabledDuringPause
     {
         if (rig == null || !rig.IsActive || root == null || rig.HeadCamera == null) return;
 
+        // 컷씬이 플레이어 카메라를 끈 동안(메뉴 리그가 화면을 맡음)은 숨김 — 프롤로그 오프닝에서 손 모델은 숨었는데
+        // 팔찌만 서 있는 플레이어 발밑(손목 뼈가 안 움직임)에 보였음 (2026-12-02)
+        bool presenting = rig.IsPresenting;
+        if (root.gameObject.activeSelf != presenting) root.gameObject.SetActive(presenting);
+        if (!presenting) return;
+
         PlaceOnWrist();
 
         float hp = conditions != null ? conditions.GetCurrentHealth() : 0f;

@@ -119,10 +119,13 @@ public class VRPlayerRig : MonoBehaviour, IVRKeepEnabledDuringPause, IVRRig
     {
         // 손 모델이 있으면 임시 블록은 안 씀
         if (handModel != null && handModel.IsReady) return;
-        // 오른손에 아이템을 들고 있으면 임시 블록 손은 숨김
+        // 오른손에 아이템을 들고 있으면 임시 블록 손은 숨김. 컷씬이 화면을 맡은 동안은 양손 다 숨김
         if (rightHandVisual == null) return;
+        bool presenting = IsPresenting;
         bool holding = (heldMount != null && heldMount.HoldingItem && !heldMount.ViewHidden) || (grabber != null && grabber.IsHoldingObject);
-        if (rightHandVisual.activeSelf == holding) rightHandVisual.SetActive(!holding);
+        bool showRight = presenting && !holding;
+        if (rightHandVisual.activeSelf != showRight) rightHandVisual.SetActive(showRight);
+        if (leftHandVisual != null && leftHandVisual.activeSelf != presenting) leftHandVisual.SetActive(presenting);
     }
 
     private void LateUpdate()

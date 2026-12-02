@@ -31,6 +31,8 @@ public class CutsceneCamcorderOverlay : CutsceneOverlayBase
     [SerializeField] private float lowerOffsetOnFade;
 
     private RectTransform area;
+    private CanvasGroup areaGroup; // VR: 기획서를 들어 보는 동안 숨김 (Timeline이 움직이는 루트 알파와 따로)
+    private CutsceneHeldDocument[] heldDocuments;
     private RectTransform lcd;
     private Image recDot;
     private Vector2 lastAreaSize;
@@ -42,6 +44,9 @@ public class CutsceneCamcorderOverlay : CutsceneOverlayBase
         area.anchorMax = ViewportMax;
         area.offsetMin = Vector2.zero;
         area.offsetMax = Vector2.zero;
+        areaGroup = area.gameObject.AddComponent<CanvasGroup>();
+        areaGroup.interactable = false;
+        areaGroup.blocksRaycasts = false;
 
         // 플레이 캠코더와 같은 960×720 좌표계. 크기는 영역에 맞춰 스케일
         lcd = CreateRect("Viewfinder960x720", area);
@@ -85,6 +90,7 @@ public class CutsceneCamcorderOverlay : CutsceneOverlayBase
     private void Update()
     {
         FitToArea();
+        UpdateVRDocumentHide();
 
         if (area != null && lowerOffsetOnFade > 0f)
         {
@@ -101,6 +107,35 @@ public class CutsceneCamcorderOverlay : CutsceneOverlayBase
         Color c = recDot.color;
         c.a = Mathf.PingPong(Time.unscaledTime * 1.5f, 1f);
         recDot.color = c;
+    }
+
+    // VR에선 뷰파인더 테두리·REC·[HD] 등이 시야 고정 판으로 떠 있어, 눈앞에 든 기획서 종이 앞을 가렸음 (2026-12-02 사용자 요청)
+    // → 종이를 들어 올리는 동안 숨기고 내리면 다시 보임. 데스크톱은 그대로.
+    private void UpdateVRDocumentHide()
+    {
+        if (areaGroup == null)
+        {
+            return;
+        }
+
+        float hide = 0f;
+        if (VRTutorialContent.IsVR)
+        {
+            if (heldDocuments == null)
+            {
+                heldDocuments = FindObjectsByType<CutsceneHeldDocument>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            }
+
+            foreach (CutsceneHeldDocument document in heldDocuments)
+            {
+                if (document != null && document.isActiveAndEnabled)
+                {
+                    hide = Mathf.Max(hide, Mathf.SmoothStep(0f, 1f, document.Blend / 0.3f));
+                }
+            }
+        }
+
+        areaGroup.alpha = 1f - hide;
     }
 
     private void FitToArea()

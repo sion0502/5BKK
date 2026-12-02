@@ -200,7 +200,8 @@ public static class IntroEnvironmentBuilder
                 }
 
                 float scale = d < 1.5f ? R(0.5f, 0.9f) : R(0.8f, 1.6f);
-                Apply(Place(grass[rng.Next(grass.Length)], q, R(0f, 360f), scale, root), grassMaterial);
+                GameObject prefab = grass[rng.Next(grass.Length)];
+                Apply(Place(prefab, q + Vector3.up * GrassSink(prefab.name), R(0f, 360f), scale, root), grassMaterial);
                 placedGrass++;
             }
         }
@@ -219,6 +220,117 @@ public static class IntroEnvironmentBuilder
         }
 
         Debug.Log($"[IntroEnvironmentBuilder] 풀 {placedGrass}개, 덤불 {placedBushes}개 배치");
+        FixOvergrowth(root);
+    }
+
+    /// <summary>
+    /// 풀·덤불 정리 (2026-12-02 사용자 '잔디 팝인이 심함·2단으로 쌓인 잔디').
+    /// ① 걸침 제거: 덩어리 폭(최대 1.65m)의 70% 원 둘레 8곳에서 바닥 높이가 심은 자리와 4cm 넘게 다르면 지움 —
+    ///    보도·연석·화단 턱(10~30cm) 가장자리에 심긴 풀이 턱 밖으로 걸쳐 아래 도로 풀 위에 한 층 더 떠 보였음.
+    /// ② LOD: 풀은 1~3m 안에서 듬성한 LOD1로 바뀌고 15~30m에서 사라져 눈에 띄게 튀었음 →
+    ///    LOD0을 화면 높이 0.05까지 유지, 사라지는 높이 0.006(안개에 묻히는 거리), 덤불도 0.006.
+    /// 다시 실행해도 됨 (이미 정리된 것은 그대로).
+    /// </summary>
+    public static void FixOvergrowth(Transform root)
+    {
+        var colliders = root.GetComponentsInChildren<Collider>();
+        foreach (Collider c in colliders) c.enabled = false; // 풀끼리 맞지 않게
+        Physics.SyncTransforms();
+
+        // 충돌체 없는 작은 물체(게이트 중앙 분리대 등)는 레이가 통과해 그 속에 풀이 자랐음 → 렌더러 경계로도 검사
+        var obstacles = new List<Bounds>();
+        foreach (Renderer r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+        {
+            if (r.transform.IsChildOf(root) || !r.enabled) continue;
+            Bounds rb = r.bounds;
+            if (rb.size.x > 6f || rb.size.z > 6f || rb.size.y < 0.08f) continue; // 바닥판·건물·긴 울타리는 제외
+            obstacles.Add(rb);
+        }
+
+        var remove = new List<GameObject>();
+        foreach (Transform child in root)
+        {
+            Vector3 ground = child.position - Vector3.up * GrassSink(child.name); // 묻은 풀은 땅 높이로 판정
+            if (!IsFlatUnder(child, ground.y) || InsideObstacle(ground, obstacles))
+            {
+                remove.Add(child.gameObject);
+            }
+        }
+
+        foreach (Collider c in colliders) if (c != null) c.enabled = true;
+        foreach (GameObject go in remove) Object.DestroyImmediate(go);
+
+        int lods = 0;
+        foreach (LODGroup group in root.GetComponentsInChildren<LODGroup>())
+        {
+            LOD[] levels = group.GetLODs();
+            if (levels.Length == 0) continue;
+            for (int i = 0; i < levels.Length; i++)
+            {
+                bool last = i == levels.Length - 1;
+                levels[i].screenRelativeTransitionHeight = last ? 0.006f : 0.05f / (i + 1);
+            }
+
+            group.SetLODs(levels);
+            lods++;
+        }
+
+        Debug.Log($"[IntroEnvironmentBuilder] 턱에 걸친 풀·덤불 {remove.Count}개 제거, LOD 거리 {lods}개 조정");
+    }
+
+    /// <summary>
+    /// 모델 자체가 위아래 두 층으로 생긴 풀은 땅에 묻어 윗층만 보이게 (2026-12-02 사용자 지정값):
+    /// Grass_03 −0.6m, Grass_04 −0.4m. 위치 = 땅 높이 + 이 값.
+    /// </summary>
+    public static float GrassSink(string name)
+    {
+        if (name.StartsWith("Grass_03")) return -0.6f;
+        if (name.StartsWith("Grass_04")) return -0.4f;
+        return 0f;
+    }
+
+    private static bool InsideObstacle(Vector3 p, List<Bounds> obstacles)
+    {
+        foreach (Bounds b in obstacles)
+        {
+            if (p.y + 0.4f > b.min.y && p.y + 0.05f < b.max.y
+                && p.x > b.min.x - 0.15f && p.x < b.max.x + 0.15f && p.z > b.min.z - 0.15f && p.z < b.max.z + 0.15f)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsFlatUnder(Transform t, float baseY)
+    {
+        Bounds b = default;
+        bool any = false;
+        foreach (Renderer r in t.GetComponentsInChildren<Renderer>())
+        {
+            if (!any) { b = r.bounds; any = true; }
+            else b.Encapsulate(r.bounds);
+        }
+
+        if (!any) return true;
+        float radius = Mathf.Max(b.extents.x, b.extents.z) * 0.7f;
+        for (int i = 0; i < 8; i++)
+        {
+            float a = i * Mathf.PI / 4f;
+            Vector3 p = new Vector3(t.position.x + Mathf.Cos(a) * radius, baseY + 0.5f, t.position.z + Mathf.Sin(a) * radius); // 위쪽 차·난간에 안 맞게 50cm 위에서
+            if (!Physics.Raycast(p, Vector3.down, out RaycastHit hit, 1.5f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                return false;
+            }
+
+            if (Mathf.Abs(hit.point.y - baseY) > 0.04f)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool TryGround(Vector3 p, out Vector3 ground)
